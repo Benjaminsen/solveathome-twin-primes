@@ -2,6 +2,7 @@ import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Data.Finset.Card
+import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -1147,6 +1148,205 @@ theorem test_twin_orchestrator_folds_no_future_composite :
       (coversTwinPrimesThrough_runThrough 5 (by decide)),
     ⟨by decide, by decide⟩,
     ⟨by norm_num [inTwinEffectiveRange], by norm_num [inTwinEffectiveRange]⟩⟩
+
+/-! ## Head-Coupling and Composite Inertia -/
+
+/-- Least prime strictly greater than `r`, computable over `(r, 2r]` for `r > 0`
+via Bertrand's postulate. -/
+def nextPrime (r : ℕ) : ℕ :=
+  if r = 0 then 2 else
+    (((List.range r).map (fun k => r + 1 + k)).find?
+      (fun p => decide (Nat.Prime p))).getD (2 * r)
+
+theorem nextPrime_zero : nextPrime 0 = 2 := by decide
+
+private theorem pairwise_lt_range (n : ℕ) : (List.range n).Pairwise (· < ·) := by
+  induction n with
+  | zero => simp
+  | succ k ih =>
+    rw [List.range_succ, List.pairwise_append]
+    refine ⟨ih, by simp, fun a ha b hb => ?_⟩
+    rw [List.mem_range] at ha
+    simp only [List.mem_singleton] at hb
+    omega
+
+theorem nextPrime_spec {r : ℕ} (hr : 0 < r) :
+    Nat.Prime (nextPrime r) ∧ r < nextPrime r ∧ nextPrime r ≤ 2 * r ∧
+      ∀ m : ℕ, r < m → m < nextPrime r → ¬ Nat.Prime m := by
+  let cand := (List.range r).map (fun k => r + 1 + k)
+  have hmem_of_bounds : ∀ {m : ℕ}, r < m → m ≤ 2 * r → m ∈ cand := by
+    intro m hm1 hm2
+    exact List.mem_map.mpr ⟨m - (r + 1), List.mem_range.mpr (by omega), by omega⟩
+  have hbounds_of_mem : ∀ {m : ℕ}, m ∈ cand → r < m ∧ m ≤ 2 * r := by
+    intro m hm
+    rcases List.mem_map.mp hm with ⟨k, hk, rfl⟩
+    rw [List.mem_range] at hk
+    omega
+  have hpair : cand.Pairwise (· < ·) := by
+    refine List.pairwise_map.mpr ?_
+    exact (pairwise_lt_range r).imp (fun {a b} h => by omega)
+  unfold nextPrime
+  rw [if_neg hr.ne']
+  change (cand.find? (fun p => decide (Nat.Prime p))).getD (2 * r) |> fun q =>
+    Nat.Prime q ∧ r < q ∧ q ≤ 2 * r ∧ ∀ m, r < m → m < q → ¬ Nat.Prime m
+  rcases hfind : cand.find? (fun p => decide (Nat.Prime p)) with _ | p
+  · exfalso
+    rcases Nat.exists_prime_lt_and_le_two_mul r hr.ne' with ⟨p, hp, hlt, hle⟩
+    have hfalse := List.find?_eq_none.mp hfind p (hmem_of_bounds hlt hle)
+    simp [hp] at hfalse
+  · dsimp only [Option.getD_some]
+    have hspec := List.find?_eq_some_iff_append.mp hfind
+    have hp : Nat.Prime p := by simpa using hspec.1
+    rcases hspec.2 with ⟨as, bs, hcat, hnot⟩
+    have hpmem : p ∈ cand := by rw [hcat]; simp
+    rcases hbounds_of_mem hpmem with ⟨hgt, hle⟩
+    refine ⟨hp, hgt, hle, fun m hm1 hm2 hmPrime => ?_⟩
+    have hmem : m ∈ cand := hmem_of_bounds hm1 (by omega)
+    rw [hcat] at hmem hpair
+    rcases List.mem_append.mp hmem with hmas | hmpbs
+    · have := hnot m hmas
+      simp [hmPrime] at this
+    · rcases List.mem_cons.mp hmpbs with rfl | hmbs
+      · omega
+      · have hlt := (List.pairwise_cons.mp (List.pairwise_append.mp hpair).2.1).1 m hmbs
+        omega
+
+theorem nextPrime_prime (r : ℕ) : Nat.Prime (nextPrime r) := by
+  by_cases hr : r = 0
+  · subst hr; rw [nextPrime_zero]; exact Nat.prime_two
+  · exact (nextPrime_spec (Nat.pos_of_ne_zero hr)).1
+
+theorem lt_nextPrime (r : ℕ) : r < nextPrime r := by
+  by_cases hr : r = 0
+  · subst hr; rw [nextPrime_zero]; decide
+  · exact (nextPrime_spec (Nat.pos_of_ne_zero hr)).2.1
+
+theorem nextPrime_le_two_mul {r : ℕ} (hr : 0 < r) : nextPrime r ≤ 2 * r :=
+  (nextPrime_spec hr).2.2.1
+
+theorem nextPrime_minimal {r m : ℕ} (hrm : r < m) (hmp : m < nextPrime r) : ¬ Nat.Prime m := by
+  by_cases hr : r = 0
+  · subst hr; rw [nextPrime_zero] at hmp
+    have hm1 : m = 1 := by omega
+    subst hm1; decide
+  · exact (nextPrime_spec (Nat.pos_of_ne_zero hr)).2.2.2 m hrm hmp
+
+/-- An `OstinatoDialytika` whose cycle contains only `hit` and `complexRest`. -/
+def IsCanonical (o : OstinatoDialytika) : Prop :=
+  ∀ i : ℕ, o.beatAt0 i = BeatDialytika.hit ∨ o.beatAt0 i = BeatDialytika.complexRest
+
+theorem factor_isCanonical (n : ℕ) (hn : 1 < n) : IsCanonical (factor n hn) := by
+  intro i
+  rw [factor_beatAt0 n hn i]
+  split_ifs <;> simp
+
+theorem foldLeft_isCanonical (object incoming : OstinatoDialytika) :
+    IsCanonical (foldLeft object incoming).1 := by
+  intro i
+  rw [foldLeft_beatAt0]
+  cases object.beatAt0 i <;> cases (decomposeRight object incoming).beatAt0 i <;> decide
+
+theorem init_isCanonical : IsCanonical init.accumulator :=
+  factor_isCanonical 2 (by decide)
+
+theorem step_isCanonical (st : OrchestratorState) (m : ℕ) (hm : 1 < m) :
+    IsCanonical (step st m hm).accumulator :=
+  foldLeft_isCanonical st.accumulator (factor m hm)
+
+/-- Any factor `m > 1` whose prime divisors all satisfy `p ≤ r` is already covered
+by any canonical `o` satisfying `CoversTwinPrimesThrough o r`. -/
+theorem covers_factor_of_primes_le {o : OstinatoDialytika} {r m : ℕ}
+    (hcan : IsCanonical o)
+    (hcov : CoversTwinPrimesThrough o r) (hm : 1 < m)
+    (hfac : ∀ p : ℕ, Nat.Prime p → p ∣ m → p ≤ r) :
+    o.covers (factor m hm) = true := by
+  let q := m.minFac
+  have hqPrime : Nat.Prime q := Nat.minFac_prime (by omega)
+  have hqdvd : q ∣ m := Nat.minFac_dvd m
+  have hqr : q ≤ r := hfac q hqPrime hqdvd
+  unfold OstinatoDialytika.covers
+  rw [List.all_eq_true]
+  intro i _
+  rw [beq_iff_eq]
+  by_cases hhit : (factor m hm).beatAt0 i = BeatDialytika.hit
+  · have hpos : 0 < i + 1 := Nat.succ_pos i
+    have hmhit : (factor m hm).beatAt (i + 1) = BeatDialytika.hit := by
+      simpa [OstinatoDialytika.beatAt] using hhit
+    rcases (factor_beatAt_eq_hit_iff m hm hpos).mp hmhit with hd1 | hd2
+    · have hqd1 : q ∣ (i + 1 - 1) := Nat.dvd_trans hqdvd hd1
+      have hohit : o.beatAt (i + 1) = BeatDialytika.hit := by
+        by_contra hne
+        exact (hcov q hqPrime hqr hpos hne).1 hqd1
+      have ho0 : o.beatAt0 i = BeatDialytika.hit := by
+        simpa [OstinatoDialytika.beatAt] using hohit
+      rw [ho0, hhit]
+      rfl
+    · have hqd2 : q ∣ (i + 1 + 1) := Nat.dvd_trans hqdvd hd2
+      have hohit : o.beatAt (i + 1) = BeatDialytika.hit := by
+        by_contra hne
+        exact (hcov q hqPrime hqr hpos hne).2 hqd2
+      have ho0 : o.beatAt0 i = BeatDialytika.hit := by
+        simpa [OstinatoDialytika.beatAt] using hohit
+      rw [ho0, hhit]
+      rfl
+  · have hrest_fac : (factor m hm).beatAt0 i = BeatDialytika.complexRest := by
+      rcases factor_isCanonical m hm i with h | h
+      · exact False.elim (hhit h)
+      · exact h
+    rcases hcan i with ho | ho <;> rw [ho, hrest_fac] <;> decide
+
+/-- **Composite Inertia:** for every `m` strictly between `r := st.contiguousThrough`
+and `nextPrime r`, `m` is covered by `st.accumulator` and stepping at `m` preserves
+every beat of `st.accumulator` identically. -/
+theorem composite_between_primes_inert (st : OrchestratorState)
+    (hcan : IsCanonical st.accumulator)
+    (hcov : CoversTwinPrimesThrough st.accumulator st.contiguousThrough)
+    {m : ℕ} (_hm_gt : st.contiguousThrough < m)
+    (hm_lt : m < nextPrime st.contiguousThrough) (hm : 1 < m) :
+    st.accumulator.covers (factor m hm) = true ∧
+      ∀ t : ℕ, (step st m hm).accumulator.beatAt t = st.accumulator.beatAt t := by
+  have hcov_m : st.accumulator.covers (factor m hm) = true := by
+    apply covers_factor_of_primes_le hcan hcov hm
+    intro p hp hpm
+    have hple : p ≤ m := Nat.le_of_dvd (by omega) hpm
+    by_contra hgt
+    exact nextPrime_minimal (by omega) (lt_of_le_of_lt hple hm_lt) hp
+  refine ⟨hcov_m, fun t => ?_⟩
+  unfold step
+  dsimp only
+  by_cases hdec : ∃ unit q, decomposeRightPair st.accumulator (factor m hm) = some (unit, q)
+  · rcases hdec with ⟨unit, q, hsome⟩
+    exact obs7_decomposeRight_preserves_object_beats st.accumulator (factor m hm) unit q hsome t
+  · have hnone : decomposeRightPair st.accumulator (factor m hm) = none := by
+      cases hres : decomposeRightPair st.accumulator (factor m hm) with
+      | none => rfl
+      | some p => exact False.elim (hdec ⟨p.1, p.2, hres⟩)
+    unfold OstinatoDialytika.beatAt
+    rw [foldLeft_beatAt0]
+    have hdeceq : decomposeRight st.accumulator (factor m hm) = factor m hm := by
+      unfold decomposeRight
+      simp [hnone]
+    rw [hdeceq]
+    exact obs7_decompose_preserves_object_beats st.accumulator (factor m hm) hcov_m (t - 1)
+
+/-- At the head prime `nextPrime r`, `decomposeRight` preserves `factor (nextPrime r)`
+without decomposing it to a smaller period. -/
+theorem nextPrime_step_no_decompose (st : OrchestratorState) :
+    let p := nextPrime st.contiguousThrough
+    let hp := nextPrime_prime st.contiguousThrough
+    decomposeRight st.accumulator (factor p hp.one_lt) = factor p hp.one_lt :=
+  decomposeRight_prime_eq st.accumulator (nextPrime st.contiguousThrough)
+    (nextPrime_prime st.contiguousThrough)
+
+theorem test_head_coupling_and_composite_inertia :
+    let st3 := runThrough 3
+    let st5 := runThrough 5
+    nextPrime 2 = 3 ∧ nextPrime 3 = 5 ∧ nextPrime 5 = 7 ∧ nextPrime 7 = 11 ∧
+      st3.accumulator.covers (factor 4 (by decide)) = true ∧
+      st5.accumulator.covers (factor 6 (by decide)) = true ∧
+      (∀ t ∈ List.range 12, (step st3 4 (by decide)).accumulator.beatAt t = st3.accumulator.beatAt t) ∧
+      (∀ t ∈ List.range 30, (step st5 6 (by decide)).accumulator.beatAt t = st5.accumulator.beatAt t) := by
+  refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
 
 end Orchestrator
 
