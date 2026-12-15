@@ -1564,6 +1564,25 @@ theorem overlap_primes_inTwinEffectiveRange (st : OrchestratorState)
   exact ⟨hrange, (effectiveRange_covers_relevantRange hrange).2,
     decomposeRight_prime_eq st.accumulator p hp⟩
 
+/-- The existence condition for the subdivision argument. For each bound, a single centre
+is open and inside the effective range at the same stage. -/
+def UnboundedOpenCentresInEffectiveRange : Prop :=
+  ∀ B : ℕ, ∃ r t : ℕ,
+    2 ≤ r ∧ max B 2 < t ∧ inTwinEffectiveRange r t ∧
+      ((runThrough r).accumulator.beatAt t).restBit = true
+
+/-- Convert the unbounded open-centre hypothesis into twin pairs beyond every bound. -/
+theorem twin_primes_unbounded_of_open_centres
+    (h : UnboundedOpenCentresInEffectiveRange) :
+    ∀ B : ℕ, ∃ t : ℕ, B < t - 1 ∧ Nat.Prime (t - 1) ∧ Nat.Prime (t + 1) := by
+  intro B
+  obtain ⟨r, t, hr, ht, hrange, hopen⟩ := h (B + 1)
+  have hne : (runThrough r).accumulator.beatAt t ≠ BeatDialytika.hit := by
+    intro hhit
+    simp [hhit, BeatDialytika.restBit] at hopen
+  exact ⟨t, by omega, twin_certifies_prime_pair _ r t
+    (coversTwinPrimesThrough_runThrough r hr) hrange (by omega) hne⟩
+
 end Orchestrator
 
 end Core
