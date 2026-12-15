@@ -875,7 +875,7 @@ theorem twin_certified_never_invalidated {o : OstinatoDialytika} {r t m : ℕ}
         rcases Nat.prime_three.eq_one_or_self_of_dvd m hd with rfl | rfl <;> omega
   exact ⟨hfac, by rw [hopen, hfac]; rfl⟩
 
-/-- Declarative centre classifier using the 2D dipole `(primeBit, restBit)`:
+/-- Declarative centre classifier using the 2D dipole `(twinBit, restBit)`:
 - `rest` tracks whether `o.beatAt t` remains open (`complexRest`/`twinPrimeRest`).
 - `prime` holds inside `inTwinEffectiveRange r t` iff either `rest` stays open
   (forecast `twinPrimeRest`, `0b11`) or the centre is an observed model twin centre
@@ -889,10 +889,10 @@ def classifyTwinAt (o : OstinatoDialytika) (r t : ℕ) : BeatDialytika :=
   BeatDialytika.ofDipole prime rest
 
 /-- Decidable audit on an `OstinatoDialytika` `o` at watermark `r`: returns `true` iff NO
-certified centre `t` (`primeBit = true` in `1 ≤ t < (r + 1)^2 - 1`) fails `isModelTwinCentre t`. -/
+certified centre `t` (`twinBit = true` in `1 ≤ t < (r + 1)^2 - 1`) fails `isModelTwinCentre t`. -/
 def noFutureCompositeTwinCertified (o : OstinatoDialytika) (r : ℕ) : Bool :=
   ((List.range ((r + 1) ^ 2 - 1)).drop 1).all (fun t =>
-    !((classifyTwinAt o r t).primeBit && !isModelTwinCentre t))
+    !((classifyTwinAt o r t).twinBit && !isModelTwinCentre t))
 
 theorem classifyTwinAt_eq_twinPrimeRest_iff (o : OstinatoDialytika) (r t : ℕ) :
     classifyTwinAt o r t = BeatDialytika.twinPrimeRest ↔
@@ -916,8 +916,8 @@ theorem classifyTwinAt_eq_twinPrimeNode_iff (o : OstinatoDialytika) (r t : ℕ) 
     cases isModelTwinCentre t <;>
     simp [hrange]
 
-theorem classifyTwinAt_primeBit_iff (o : OstinatoDialytika) (r t : ℕ) :
-    (classifyTwinAt o r t).primeBit = true ↔
+theorem classifyTwinAt_twinBit_iff (o : OstinatoDialytika) (r t : ℕ) :
+    (classifyTwinAt o r t).twinBit = true ↔
       classifyTwinAt o r t = BeatDialytika.twinPrimeRest ∨
         classifyTwinAt o r t = BeatDialytika.twinPrimeNode := by
   cases classifyTwinAt o r t <;> simp
@@ -1004,9 +1004,9 @@ theorem any_fold_never_certifies_future_composite_twin
     (st : OrchestratorState) (m : ℕ) (hm : 1 < m)
     (hcov : CoversTwinPrimesThrough st.accumulator st.contiguousThrough) (t : ℕ)
     (hcert : (classifyTwinAt (step st m hm).accumulator
-      (step st m hm).contiguousThrough t).primeBit = true) :
+      (step st m hm).contiguousThrough t).twinBit = true) :
     IsModelTwinCentre t := by
-  rcases (classifyTwinAt_primeBit_iff _ _ _).mp hcert with hrest | hnode
+  rcases (classifyTwinAt_twinBit_iff _ _ _).mp hcert with hrest | hnode
   · rcases (classifyTwinAt_eq_twinPrimeRest_iff _ _ _).mp hrest with ⟨hrange, ho⟩
     have hne : (step st m hm).accumulator.beatAt t ≠ BeatDialytika.hit := by
       rcases ho with h | h <;> rw [h] <;> decide
@@ -1018,7 +1018,7 @@ theorem any_fold_never_certifies_future_composite_twin_prime
     (st : OrchestratorState) (m : ℕ) (hm : 1 < m)
     (hcov : CoversTwinPrimesThrough st.accumulator st.contiguousThrough) {t : ℕ} (ht3 : 3 ≤ t)
     (hcert : (classifyTwinAt (step st m hm).accumulator
-      (step st m hm).contiguousThrough t).primeBit = true) :
+      (step st m hm).contiguousThrough t).twinBit = true) :
     Nat.Prime (t - 1) ∧ Nat.Prime (t + 1) :=
   (isModelTwinCentre_ge_three ht3).mp
     (any_fold_never_certifies_future_composite_twin st m hm hcov t hcert)
@@ -1035,7 +1035,7 @@ theorem any_fold_noFutureCompositeTwinCertified
     isModelTwinCentre_iff]
   by_cases hcert :
       (classifyTwinAt (step st m hm).accumulator
-        (step st m hm).contiguousThrough t).primeBit = true
+        (step st m hm).contiguousThrough t).twinBit = true
   · right
     exact any_fold_never_certifies_future_composite_twin st m hm hcov t hcert
   · left
@@ -1048,9 +1048,9 @@ theorem runThrough_noFutureCompositeTwinCertified (r : ℕ) (hr : 2 ≤ r) :
   intro t _
   simp only [Bool.not_eq_true', Bool.and_eq_false_iff, Bool.not_eq_false',
     isModelTwinCentre_iff]
-  by_cases hcert : (classifyTwinAt (runThrough r).accumulator r t).primeBit = true
+  by_cases hcert : (classifyTwinAt (runThrough r).accumulator r t).twinBit = true
   · right
-    rcases (classifyTwinAt_primeBit_iff _ _ _).mp hcert with hrest | hnode
+    rcases (classifyTwinAt_twinBit_iff _ _ _).mp hcert with hrest | hnode
     · rcases (classifyTwinAt_eq_twinPrimeRest_iff _ _ _).mp hrest with ⟨hrange, ho⟩
       have hne : (runThrough r).accumulator.beatAt t ≠ BeatDialytika.hit := by
         rcases ho with h | h <;> rw [h] <;> decide
@@ -1376,7 +1376,7 @@ theorem test_head_coupling_and_composite_inertia :
 
 /-- Classify centre `t` purely from `st` provenance (`certifiedCentres`) and the current
 dual phase `(st.accumulator.beatAt t).restBit`. Once certified at an earlier effective stage, a
-later prime flank marking `restBit := false` leaves `primeBit = true`, yielding `twinPrimeNode`. -/
+later prime flank marking `restBit := false` leaves `twinBit = true`, yielding `twinPrimeNode`. -/
 def classifyStateAt (st : OrchestratorState) (t : ℕ) : BeatDialytika :=
   BeatDialytika.ofDipole (st.certifiedCentres.contains t) (st.accumulator.beatAt t).restBit
 

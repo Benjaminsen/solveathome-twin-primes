@@ -54,7 +54,7 @@ theorem toBeat_ofBeat (b : Beat) : toBeat (ofBeat b) = b := by
 /-- High dipole bit (`true` iff the beat is a certified twin-prime state:
 `twinPrimeNode` or `twinPrimeRest`). -/
 @[simp]
-def primeBit : BeatDialytika → Bool
+def twinBit : BeatDialytika → Bool
   | hit           => false
   | complexRest   => false
   | twinPrimeNode => true
@@ -69,7 +69,7 @@ def restBit : BeatDialytika → Bool
   | twinPrimeNode => false
   | twinPrimeRest => true
 
-/-- Declarative constructor from the 2D dipole `(primeBit, restBit)`. -/
+/-- Declarative constructor from the 2D dipole `(twinBit, restBit)`. -/
 @[simp]
 def ofDipole : Bool → Bool → BeatDialytika
   | false, false => hit
@@ -77,12 +77,12 @@ def ofDipole : Bool → Bool → BeatDialytika
   | true,  false => twinPrimeNode
   | true,  true  => twinPrimeRest
 
-theorem ofDipole_primeBit_restBit (b : BeatDialytika) :
-    ofDipole b.primeBit b.restBit = b := by
+theorem ofDipole_twinBit_restBit (b : BeatDialytika) :
+    ofDipole b.twinBit b.restBit = b := by
   cases b <;> rfl
 
-theorem primeBit_ofDipole (p r : Bool) : (ofDipole p r).primeBit = p := by
-  cases p <;> cases r <;> rfl
+theorem twinBit_ofDipole (t r : Bool) : (ofDipole t r).twinBit = t := by
+  cases t <;> cases r <;> rfl
 
 theorem restBit_ofDipole (p r : Bool) : (ofDipole p r).restBit = r := by
   cases p <;> cases r <;> rfl

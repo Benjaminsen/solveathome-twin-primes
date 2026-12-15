@@ -120,11 +120,11 @@ To run the same frequency-space analysis on twin-prime centres $(t - 1, t + 1)$ 
 
 ### Definitions (Second Run)
 
-16. define `beat-dialytika` (`Core.BeatDialytika`): a centred 4-state, 2-bit dipole (`0b00`..`0b11`) on the dual cycle, constructed declaratively from `(primeBit, restBit)`:
+16. define `beat-dialytika` (`Core.BeatDialytika`): a centred 4-state, 2-bit dipole (`0b00`..`0b11`) on the dual cycle, constructed declaratively from `(twinBit, restBit)`:
     - `hit` (`0b00`): closed residue ($t \equiv \pm 1 \pmod n$ for some admitted factor $n > 1$),
-    - `complexRest` (`0b01`): open residue (`restBit = 1`, `primeBit = 0`),
-    - `twinPrimeNode` (`0b10`): dipole state `primeBit = 1`, `restBit = 0`,
-    - `twinPrimeRest` (`0b11`): dipole state `primeBit = 1`, `restBit = 1`.
+    - `complexRest` (`0b01`): open residue (`restBit = 1`, `twinBit = 0`),
+    - `twinPrimeNode` (`0b10`): dipole state `twinBit = 1`, `restBit = 0`,
+    - `twinPrimeRest` (`0b11`): dipole state `twinBit = 1`, `restBit = 1`.
     <!-- ✂️ transits to positions are prohibité, stay on dual my friend ✂️ -->
     Define the pure `beat-dialytika-fold` function taking two `beat-dialytika` states: it returns `complexRest` iff both rest bits are `1`, and `hit` otherwise.
 
