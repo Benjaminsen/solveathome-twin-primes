@@ -106,13 +106,14 @@ theorem factor_beatAt_eq_complexRest_iff (n : ℕ) (hn : 1 < n) {t : ℕ} (ht : 
 def gapCount (o : Ostinato) : ℕ :=
   o.beats.count Beat.complexRest
 
-/-- Whether `left` already covers every hit of `right` over `left.period`. -/
+/-- Whether `left` already covers every hit of `right` over `lcm(left.period, right.period)`. -/
 def covers (left right : Ostinato) : Bool :=
-  left.period % right.period == 0 &&
-    (List.range left.period).all (fun i => Beat.fold (left.beatAt0 i) (right.beatAt0 i) == left.beatAt0 i)
+  let span := Nat.lcm left.period right.period
+  (List.range span).all (fun i => Beat.fold (left.beatAt0 i) (right.beatAt0 i) == left.beatAt0 i)
 
 /-- `ostinato-decompose-right`: find least common factor `2 ≤ d < incoming.period`
-dividing both periods whose `d`-factor unit is covered by `object`. -/
+dividing both periods such that BOTH `factor d` and the cofactor `factor (incoming.period / d)`
+are already covered by `object`. -/
 def decomposeRightPair (object incoming : Ostinato) : Option (Ostinato × ℕ) :=
   let l := object.period
   let r := incoming.period
@@ -120,11 +121,17 @@ def decomposeRightPair (object incoming : Ostinato) : Option (Ostinato × ℕ) :
   match candidates.find? (fun d => l % d == 0 && r % d == 0) with
   | none => none
   | some d =>
+    let q := r / d
     if hd : 1 < d then
-      let part := factor d hd
-      let pureIncoming := if hr : 1 < r then incoming == factor r hr else false
-      if object.covers part && (pureIncoming || object.covers incoming) then
-        some (part, r / d)
+      if hq : 1 < q then
+        let part := factor d hd
+        let cofactor := factor q hq
+        let pureIncoming := if hr : 1 < r then incoming == factor r hr else false
+        if object.covers part && object.covers cofactor &&
+            (pureIncoming || object.covers incoming) then
+          some (part, q)
+        else
+          none
       else
         none
     else
@@ -442,8 +449,10 @@ theorem obs7_decompose_preserves_object_beats (object unit : Ostinato)
     (hcov : object.covers unit = true) (i : ℕ) (hi : i < object.period) :
     Beat.fold (object.beatAt0 i) (unit.beatAt0 i) = object.beatAt0 i := by
   unfold covers at hcov
-  simp only [Bool.and_eq_true, List.all_eq_true, List.mem_range, beq_iff_eq] at hcov
-  exact hcov.2 i hi
+  simp only [List.all_eq_true, List.mem_range, beq_iff_eq] at hcov
+  have hle : object.period ≤ Nat.lcm object.period unit.period :=
+    Nat.le_of_dvd (Nat.lcm_pos object.nonempty unit.nonempty) (Nat.dvd_lcm_left _ _)
+  exact hcov i (lt_of_lt_of_le hi hle)
 
 theorem obs7_next_prime_via_succ (ps : List ℕ) (hps : ∀ p ∈ ps, Nat.Prime p) :
     let L := ps.prod
