@@ -2,7 +2,6 @@ import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Data.Finset.Card
-import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -59,14 +58,18 @@ structure StepReport where
 structure OrchestratorState where
   accumulator : OstinatoDialytika
   contiguousThrough : ℕ
+  certifiedCentres : List ℕ
   reports : List StepReport
   deriving DecidableEq, Repr
 
 /-- Seed the orchestrator at factor `2`. -/
 def init : OrchestratorState :=
   let two := OstinatoDialytika.factor 2 (by decide)
+  let cert0 := ((List.range ((2 + 1) ^ 2 - 1)).drop 1).filter (fun t =>
+    (two.beatAt t).restBit)
   { accumulator := two
     contiguousThrough := 2
+    certifiedCentres := cert0
     reports :=
       [{ incomingRank := 2
          kind := .seed
@@ -89,6 +92,13 @@ def step (state : OrchestratorState) (rank : ℕ) (hr : 1 < rank) : Orchestrator
     | none           => (StepKind.join, incoming.period)
   let nextContiguous :=
     if rank == state.contiguousThrough + 1 then rank else state.contiguousThrough
+  let nextCert :=
+    if rank == state.contiguousThrough + 1 then
+      let newlyOpen := ((List.range ((rank + 1) ^ 2 - 1)).drop 1).filter (fun t =>
+        (next.beatAt t).restBit)
+      state.certifiedCentres ++ newlyOpen.filter (fun t => !state.certifiedCentres.contains t)
+    else
+      state.certifiedCentres
   let report : StepReport :=
     { incomingRank := rank
       kind := kind
@@ -102,6 +112,7 @@ def step (state : OrchestratorState) (rank : ℕ) (hr : 1 < rank) : Orchestrator
       beatLOpen := next.beatAt next.period == BeatDialytika.complexRest }
   { accumulator := next
     contiguousThrough := nextContiguous
+    certifiedCentres := nextCert
     reports := state.reports ++ [report] }
 
 /-- Run the orchestrator sequentially over a list of candidate factors (ignoring `≤ 1`). -/
@@ -1151,85 +1162,98 @@ theorem test_twin_orchestrator_folds_no_future_composite :
 
 /-! ## Head-Coupling and Composite Inertia -/
 
-/-- Least prime strictly greater than `r`, computable over `(r, 2r]` for `r > 0`
-via Bertrand's postulate. -/
+private def euclidProd : ℕ → ℕ
+  | 0 => 1
+  | n + 1 => (n + 1) * euclidProd n
+
+private theorem euclidProd_pos (n : ℕ) : 0 < euclidProd n := by
+  induction n with
+  | zero => decide
+  | succ k ih => exact Nat.mul_pos (Nat.succ_pos k) ih
+
+private theorem dvd_euclidProd {k n : ℕ} (hk1 : 1 ≤ k) (hkn : k ≤ n) : k ∣ euclidProd n := by
+  induction n with
+  | zero => omega
+  | succ m ih =>
+    by_cases h : k = m + 1
+    · subst h; exact dvd_mul_right _ _
+    · exact dvd_mul_of_dvd_right (ih (by omega)) _
+
+private theorem euclid_nextPrime_exists (r : ℕ) :
+    ∃ p : ℕ, r + 1 ≤ p ∧ p ≤ (r + 1) + (euclidProd r + 1) ∧ Nat.Prime p := by
+  let N := euclidProd r + 1
+  have hNpos : 0 < euclidProd r := euclidProd_pos r
+  let p := Nat.minFac N
+  have hp : Nat.Prime p := Nat.minFac_prime (by omega)
+  have hpdvd : p ∣ N := Nat.minFac_dvd N
+  have hple : p ≤ N := Nat.minFac_le (by omega)
+  have hrlt : r < p := by
+    by_contra hle
+    have hpr : p ≤ r := Nat.le_of_not_lt hle
+    have hpe : p ∣ euclidProd r := dvd_euclidProd (Nat.one_le_of_lt hp.one_lt) hpr
+    have hp1 : p ∣ 1 := (Nat.dvd_add_right hpe).mp hpdvd
+    have hle1 : p ≤ 1 := Nat.le_of_dvd Nat.one_pos hp1
+    exact absurd hle1 (by have := hp.two_le; omega)
+  exact ⟨p, by omega, by omega, hp⟩
+
+private def nextPrimeAux (k bound : ℕ) : ℕ :=
+  if Nat.Prime k then k
+  else match bound with
+    | 0 => k
+    | b + 1 => nextPrimeAux (k + 1) b
+
+private theorem nextPrimeAux_spec :
+    ∀ (b k : ℕ), (∃ p, k ≤ p ∧ p ≤ k + b ∧ Nat.Prime p) →
+      Nat.Prime (nextPrimeAux k b) ∧ k ≤ nextPrimeAux k b ∧
+        ∀ m, k ≤ m → m < nextPrimeAux k b → ¬ Nat.Prime m := by
+  intro b
+  induction b with
+  | zero =>
+    intro k ⟨p, hkp, hpk, hp⟩
+    have hkeq : k = p := by omega
+    subst hkeq
+    refine ⟨?_, ?_, ?_⟩
+    · simp [nextPrimeAux, hp]
+    · simp [nextPrimeAux, hp]
+    · intro m hm1 hm2
+      simp [nextPrimeAux, hp] at hm2
+      omega
+  | succ b ih =>
+    intro k ⟨p, hkp, hpk, hp⟩
+    unfold nextPrimeAux
+    split_ifs with hk
+    · refine ⟨hk, le_rfl, fun m hm1 hm2 => by omega⟩
+    · dsimp only
+      have hk_ne_p : k ≠ p := fun h => hk (h ▸ hp)
+      have ⟨hq1, hq2, hq3⟩ := ih (k + 1) ⟨p, by omega, by omega, hp⟩
+      refine ⟨hq1, by omega, fun m hm1 hm2 hm => ?_⟩
+      by_cases hmk : m = k
+      · exact hk (hmk ▸ hm)
+      · exact hq3 m (by omega) hm2 hm
+
+/-- Least prime strictly greater than `r`, bounded purely via Euclid's `euclidProd r + 1`. -/
 def nextPrime (r : ℕ) : ℕ :=
-  if r = 0 then 2 else
-    (((List.range r).map (fun k => r + 1 + k)).find?
-      (fun p => decide (Nat.Prime p))).getD (2 * r)
+  nextPrimeAux (r + 1) (euclidProd r + 1)
 
 theorem nextPrime_zero : nextPrime 0 = 2 := by decide
 
-private theorem pairwise_lt_range (n : ℕ) : (List.range n).Pairwise (· < ·) := by
-  induction n with
-  | zero => simp
-  | succ k ih =>
-    rw [List.range_succ, List.pairwise_append]
-    refine ⟨ih, by simp, fun a ha b hb => ?_⟩
-    rw [List.mem_range] at ha
-    simp only [List.mem_singleton] at hb
-    omega
-
-theorem nextPrime_spec {r : ℕ} (hr : 0 < r) :
-    Nat.Prime (nextPrime r) ∧ r < nextPrime r ∧ nextPrime r ≤ 2 * r ∧
+theorem nextPrime_spec (r : ℕ) :
+    Nat.Prime (nextPrime r) ∧ r < nextPrime r ∧
       ∀ m : ℕ, r < m → m < nextPrime r → ¬ Nat.Prime m := by
-  let cand := (List.range r).map (fun k => r + 1 + k)
-  have hmem_of_bounds : ∀ {m : ℕ}, r < m → m ≤ 2 * r → m ∈ cand := by
-    intro m hm1 hm2
-    exact List.mem_map.mpr ⟨m - (r + 1), List.mem_range.mpr (by omega), by omega⟩
-  have hbounds_of_mem : ∀ {m : ℕ}, m ∈ cand → r < m ∧ m ≤ 2 * r := by
-    intro m hm
-    rcases List.mem_map.mp hm with ⟨k, hk, rfl⟩
-    rw [List.mem_range] at hk
-    omega
-  have hpair : cand.Pairwise (· < ·) := by
-    refine List.pairwise_map.mpr ?_
-    exact (pairwise_lt_range r).imp (fun {a b} h => by omega)
-  unfold nextPrime
-  rw [if_neg hr.ne']
-  change (cand.find? (fun p => decide (Nat.Prime p))).getD (2 * r) |> fun q =>
-    Nat.Prime q ∧ r < q ∧ q ≤ 2 * r ∧ ∀ m, r < m → m < q → ¬ Nat.Prime m
-  rcases hfind : cand.find? (fun p => decide (Nat.Prime p)) with _ | p
-  · exfalso
-    rcases Nat.exists_prime_lt_and_le_two_mul r hr.ne' with ⟨p, hp, hlt, hle⟩
-    have hfalse := List.find?_eq_none.mp hfind p (hmem_of_bounds hlt hle)
-    simp [hp] at hfalse
-  · dsimp only [Option.getD_some]
-    have hspec := List.find?_eq_some_iff_append.mp hfind
-    have hp : Nat.Prime p := by simpa using hspec.1
-    rcases hspec.2 with ⟨as, bs, hcat, hnot⟩
-    have hpmem : p ∈ cand := by rw [hcat]; simp
-    rcases hbounds_of_mem hpmem with ⟨hgt, hle⟩
-    refine ⟨hp, hgt, hle, fun m hm1 hm2 hmPrime => ?_⟩
-    have hmem : m ∈ cand := hmem_of_bounds hm1 (by omega)
-    rw [hcat] at hmem hpair
-    rcases List.mem_append.mp hmem with hmas | hmpbs
-    · have := hnot m hmas
-      simp [hmPrime] at this
-    · rcases List.mem_cons.mp hmpbs with rfl | hmbs
-      · omega
-      · have hlt := (List.pairwise_cons.mp (List.pairwise_append.mp hpair).2.1).1 m hmbs
-        omega
+  change Nat.Prime (nextPrimeAux (r + 1) (euclidProd r + 1)) ∧
+      r < nextPrimeAux (r + 1) (euclidProd r + 1) ∧
+      ∀ m : ℕ, r < m → m < nextPrimeAux (r + 1) (euclidProd r + 1) → ¬ Nat.Prime m
+  have ⟨hq1, hq2, hq3⟩ := nextPrimeAux_spec (euclidProd r + 1) (r + 1) (euclid_nextPrime_exists r)
+  exact ⟨hq1, by omega, fun m hm1 hm2 => hq3 m (by omega) hm2⟩
 
-theorem nextPrime_prime (r : ℕ) : Nat.Prime (nextPrime r) := by
-  by_cases hr : r = 0
-  · subst hr; rw [nextPrime_zero]; exact Nat.prime_two
-  · exact (nextPrime_spec (Nat.pos_of_ne_zero hr)).1
+theorem nextPrime_prime (r : ℕ) : Nat.Prime (nextPrime r) :=
+  (nextPrime_spec r).1
 
-theorem lt_nextPrime (r : ℕ) : r < nextPrime r := by
-  by_cases hr : r = 0
-  · subst hr; rw [nextPrime_zero]; decide
-  · exact (nextPrime_spec (Nat.pos_of_ne_zero hr)).2.1
+theorem lt_nextPrime (r : ℕ) : r < nextPrime r :=
+  (nextPrime_spec r).2.1
 
-theorem nextPrime_le_two_mul {r : ℕ} (hr : 0 < r) : nextPrime r ≤ 2 * r :=
-  (nextPrime_spec hr).2.2.1
-
-theorem nextPrime_minimal {r m : ℕ} (hrm : r < m) (hmp : m < nextPrime r) : ¬ Nat.Prime m := by
-  by_cases hr : r = 0
-  · subst hr; rw [nextPrime_zero] at hmp
-    have hm1 : m = 1 := by omega
-    subst hm1; decide
-  · exact (nextPrime_spec (Nat.pos_of_ne_zero hr)).2.2.2 m hrm hmp
+theorem nextPrime_minimal {r m : ℕ} (hrm : r < m) (hmp : m < nextPrime r) : ¬ Nat.Prime m :=
+  (nextPrime_spec r).2.2 m hrm hmp
 
 /-- An `OstinatoDialytika` whose cycle contains only `hit` and `complexRest`. -/
 def IsCanonical (o : OstinatoDialytika) : Prop :=
@@ -1347,6 +1371,198 @@ theorem test_head_coupling_and_composite_inertia :
       (∀ t ∈ List.range 12, (step st3 4 (by decide)).accumulator.beatAt t = st3.accumulator.beatAt t) ∧
       (∀ t ∈ List.range 30, (step st5 6 (by decide)).accumulator.beatAt t = st5.accumulator.beatAt t) := by
   refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
+
+/-! ### Retained Twin Certificates Under Later Flank Folds -/
+
+/-- Classify centre `t` purely from `st` provenance (`certifiedCentres`) and the current
+dual phase `(st.accumulator.beatAt t).restBit`. Once certified at an earlier effective stage, a
+later prime flank marking `restBit := false` leaves `primeBit = true`, yielding `twinPrimeNode`. -/
+def classifyStateAt (st : OrchestratorState) (t : ℕ) : BeatDialytika :=
+  BeatDialytika.ofDipole (st.certifiedCentres.contains t) (st.accumulator.beatAt t).restBit
+
+private theorem mem_drop_one_range {n t : ℕ} (ht : t ∈ (List.range n).drop 1) :
+    1 ≤ t ∧ t < n := by
+  cases n with
+  | zero => simp at ht
+  | succ k =>
+    rw [List.range_succ_eq_map, List.drop_succ_cons, List.drop_zero, List.mem_map] at ht
+    rcases ht with ⟨a, ha, rfl⟩
+    rw [List.mem_range] at ha
+    omega
+
+theorem certifiedCentres_mono (st : OrchestratorState) (m : ℕ) (hm : 1 < m) {t : ℕ}
+    (ht : t ∈ st.certifiedCentres) :
+    t ∈ (step st m hm).certifiedCentres := by
+  dsimp [step]
+  split_ifs
+  · exact List.mem_append_left _ ht
+  · exact ht
+
+theorem certifiedCentres_sound_init :
+    ∀ t ∈ init.certifiedCentres, IsModelTwinCentre t := by
+  intro t ht
+  have hmem : t ∈ ((List.range ((2 + 1) ^ 2 - 1)).drop 1).filter (fun k =>
+      ((OstinatoDialytika.factor 2 (by decide)).beatAt k).restBit) := ht
+  rw [List.mem_filter] at hmem
+  have hlt := mem_drop_one_range hmem.1
+  have hrange : inTwinEffectiveRange 2 t := ⟨hlt.1, by omega⟩
+  have hne : init.accumulator.beatAt t ≠ BeatDialytika.hit := by
+    intro hhit
+    have hrest := hmem.2
+    change (init.accumulator.beatAt t).restBit = true at hrest
+    simp [hhit, BeatDialytika.restBit] at hrest
+  exact twin_certifies_model_pair init.accumulator 2 t coversTwinPrimesThrough_init hrange hne
+
+theorem certifiedCentres_sound_step (st : OrchestratorState) (m : ℕ) (hm : 1 < m)
+    (hcov : CoversTwinPrimesThrough st.accumulator st.contiguousThrough)
+    (hsound : ∀ t ∈ st.certifiedCentres, IsModelTwinCentre t) :
+    ∀ t ∈ (step st m hm).certifiedCentres, IsModelTwinCentre t := by
+  intro t ht
+  dsimp [step] at ht
+  split_ifs at ht with heq
+  · rw [List.mem_append] at ht
+    rcases ht with h_old | h_new
+    · exact hsound t h_old
+    · rw [List.mem_filter, List.mem_filter] at h_new
+      have hm_eq : m = st.contiguousThrough + 1 := beq_iff_eq.mp heq
+      have hnc : (step st m hm).contiguousThrough = m := by
+        simp [step, heq]
+      have hlt := mem_drop_one_range h_new.1.1
+      have hrange : inTwinEffectiveRange (step st m hm).contiguousThrough t := by
+        rw [hnc]
+        exact ⟨hlt.1, by omega⟩
+      have hne_hit : (step st m hm).accumulator.beatAt t ≠ BeatDialytika.hit := by
+        intro hhit
+        have hrest := h_new.1.2
+        change ((step st m hm).accumulator.beatAt t).restBit = true at hrest
+        simp [hhit, BeatDialytika.restBit] at hrest
+      exact twin_certifies_model_pair _ _ t (coversTwinPrimesThrough_step_any st m hm hcov)
+        hrange hne_hit
+  · exact hsound t ht
+
+theorem classifyStateAt_preserves_node (st : OrchestratorState) (m : ℕ) (hm : 1 < m) {t : ℕ}
+    (hcert : t ∈ st.certifiedCentres)
+    (hhit : (step st m hm).accumulator.beatAt t = BeatDialytika.hit) :
+    classifyStateAt (step st m hm) t = BeatDialytika.twinPrimeNode := by
+  have hmem : t ∈ (step st m hm).certifiedCentres := certifiedCentres_mono st m hm hcert
+  simp [classifyStateAt, hmem, hhit, BeatDialytika.restBit, BeatDialytika.ofDipole]
+
+theorem test_centre30_certified_before_and_retained_after_29 :
+    let st5 := runThrough 5
+    let st29 := step st5 29 (by decide)
+    classifyStateAt st5 30 = BeatDialytika.twinPrimeRest ∧
+      st29.accumulator.beatAt 30 = BeatDialytika.hit ∧
+      classifyStateAt st29 30 = BeatDialytika.twinPrimeNode := by
+  have hclass5 : classifyStateAt (runThrough 5) 30 = BeatDialytika.twinPrimeRest := by decide
+  have hcert5 : 30 ∈ (runThrough 5).certifiedCentres := by
+    have hc : (runThrough 5).certifiedCentres.contains 30 = true := by decide
+    exact List.contains_iff_mem.mp hc
+  have hopen5 : (runThrough 5).accumulator.beatAt 30 = BeatDialytika.complexRest := by decide
+  have hhit29 : (factor 29 (by decide)).beatAt 30 = BeatDialytika.hit := by decide
+  have hfold : (step (runThrough 5) 29 (by decide)).accumulator.beatAt 30 = BeatDialytika.hit := by
+    have hdec := decomposeRight_prime_eq (runThrough 5).accumulator 29 (by decide)
+    have hstep_acc : (step (runThrough 5) 29 (by decide)).accumulator =
+        (OstinatoDialytika.foldLeft (runThrough 5).accumulator (factor 29 (by decide))).1 := rfl
+    rw [hstep_acc, foldLeft_beatAt, hdec, hopen5, hhit29]
+    rfl
+  exact ⟨hclass5, hfold, classifyStateAt_preserves_node (runThrough 5) 29 (by decide) hcert5 hfold⟩
+
+/-! ### Already-Certified Synced State and Forward-Look Overlap -/
+
+/-- State invariant: every open centre (`restBit = true`) inside `inTwinEffectiveRange`
+is already recorded in `st.certifiedCentres` before encounter. -/
+def IsSyncedState (st : OrchestratorState) : Prop :=
+  ∀ t : ℕ, inTwinEffectiveRange st.contiguousThrough t →
+    (st.accumulator.beatAt t).restBit = true → t ∈ st.certifiedCentres
+
+private theorem mem_drop_one_of_range {n t : ℕ} (h1 : 1 ≤ t) (h2 : t < n) :
+    t ∈ (List.range n).drop 1 := by
+  cases n with
+  | zero => omega
+  | succ k =>
+    rw [List.range_succ_eq_map, List.drop_succ_cons, List.drop_zero, List.mem_map]
+    exact ⟨t - 1, List.mem_range.mpr (by omega), by omega⟩
+
+theorem isSyncedState_init : IsSyncedState init := by
+  intro t hrange hrest
+  change 1 ≤ t ∧ t + 1 < (2 + 1) ^ 2 at hrange
+  rcases hrange with ⟨h1, h2⟩
+  show t ∈ ((List.range ((2 + 1) ^ 2 - 1)).drop 1).filter (fun k =>
+    ((OstinatoDialytika.factor 2 (by decide)).beatAt k).restBit)
+  rw [List.mem_filter]
+  exact ⟨mem_drop_one_of_range h1 (by omega), hrest⟩
+
+private theorem restBit_of_foldLeft_step (st : OrchestratorState) (m : ℕ) (hm : 1 < m) {t : ℕ}
+    (hrest : ((step st m hm).accumulator.beatAt t).restBit = true) :
+    (st.accumulator.beatAt t).restBit = true := by
+  have hacc : (step st m hm).accumulator =
+      (OstinatoDialytika.foldLeft st.accumulator (factor m hm)).1 := rfl
+  rw [hacc, foldLeft_beatAt] at hrest
+  cases h1 : st.accumulator.beatAt t <;> cases h2 : (decomposeRight st.accumulator (factor m hm)).beatAt t <;>
+    simp [h1, h2, BeatDialytika.fold, BeatDialytika.restBit] at hrest ⊢
+
+theorem isSyncedState_step (st : OrchestratorState) (m : ℕ) (hm : 1 < m)
+    (hsync : IsSyncedState st) :
+    IsSyncedState (step st m hm) := by
+  intro t hrange hrest
+  dsimp [step] at hrange hrest ⊢
+  split_ifs with heq
+  · have hm_range : inTwinEffectiveRange m t := by
+      simpa [step, heq] using hrange
+    rcases hm_range with ⟨h1, h2⟩
+    have hmem_new : t ∈ ((List.range ((m + 1) ^ 2 - 1)).drop 1).filter (fun k =>
+        ((OstinatoDialytika.foldLeft st.accumulator (factor m hm)).1.beatAt k).restBit) := by
+      rw [List.mem_filter]
+      exact ⟨mem_drop_one_of_range h1 (by omega), hrest⟩
+    by_cases hold : t ∈ st.certifiedCentres
+    · exact List.mem_append_left _ hold
+    · refine List.mem_append_right _ ?_
+      rw [List.mem_filter]
+      exact ⟨hmem_new, by simp [hold]⟩
+  · have hrange_old : inTwinEffectiveRange st.contiguousThrough t := by
+      simpa [step, heq] using hrange
+    exact hsync t hrange_old (restBit_of_foldLeft_step st m hm hrest)
+
+/-- Any open (`restBit = true`) beat inside a synced stage's effective range is already
+certified as `twinPrimeRest` before the head encounters `t - 1`. -/
+theorem synced_open_inEffectiveRange_already_certified (st : OrchestratorState) {t : ℕ}
+    (hsync : IsSyncedState st)
+    (hcov : CoversTwinPrimesThrough st.accumulator st.contiguousThrough)
+    (hrange : inTwinEffectiveRange st.contiguousThrough t)
+    (hopen : (st.accumulator.beatAt t).restBit = true) :
+    t ∈ st.certifiedCentres ∧
+      IsModelTwinCentre t ∧
+      classifyStateAt st t = BeatDialytika.twinPrimeRest := by
+  have hcert : t ∈ st.certifiedCentres := hsync t hrange hopen
+  have hne : st.accumulator.beatAt t ≠ BeatDialytika.hit := by
+    intro hhit
+    simp [hhit, BeatDialytika.restBit] at hopen
+  have hmodel := twin_certifies_model_pair st.accumulator st.contiguousThrough t hcov hrange hne
+  refine ⟨hcert, hmodel, ?_⟩
+  have hcon : st.certifiedCentres.contains t = true := List.contains_iff_mem.mpr hcert
+  rw [classifyStateAt, hcon, hopen]
+  rfl
+
+/-- Forward-look / relevant-range overlap: every centre `t` in stage `r`'s effective range
+already has both flanks' relevant factor ranges `2..⌊√(t ± 1)⌋` bounded by `r`. -/
+theorem effectiveRange_covers_relevantRange {r t : ℕ} (hrange : inTwinEffectiveRange r t) :
+    Nat.sqrt (t - 1) ≤ r ∧ Nat.sqrt (t + 1) ≤ r := by
+  rcases hrange with ⟨_, hlt⟩
+  have hsq : Nat.sqrt (t + 1) ≤ r := Nat.lt_succ_iff.mp (Nat.sqrt_lt'.mpr hlt)
+  exact ⟨le_trans (Nat.sqrt_le_sqrt (by omega)) hsq, hsq⟩
+
+/-- Multiple prime transits inside the forward look: for any `r ≥ 2` and any prime `p`
+in `(r, (r + 1)^2 - 1)`, stage `r` already encloses `p` inside its effective range, covers
+`p`'s entire relevant range `2..⌊√(p + 1)⌋`, and preserves `factor p` under `decomposeRight`. -/
+theorem overlap_primes_inTwinEffectiveRange (st : OrchestratorState)
+    {p : ℕ} (hp : Nat.Prime p) (hgt : st.contiguousThrough < p)
+    (hlt : p + 1 < (st.contiguousThrough + 1) ^ 2) :
+    inTwinEffectiveRange st.contiguousThrough p ∧
+      Nat.sqrt (p + 1) ≤ st.contiguousThrough ∧
+      decomposeRight st.accumulator (factor p hp.one_lt) = factor p hp.one_lt := by
+  have hrange : inTwinEffectiveRange st.contiguousThrough p := ⟨by omega, hlt⟩
+  exact ⟨hrange, (effectiveRange_covers_relevantRange hrange).2,
+    decomposeRight_prime_eq st.accumulator p hp⟩
 
 end Orchestrator
 
