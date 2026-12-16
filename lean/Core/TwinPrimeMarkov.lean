@@ -5,20 +5,16 @@ import Mathlib.Tactic.Positivity
 import Core.BeatDialytika
 
 /-!
-# TwinPrimeMarkov: 2D Scanline Dipole, Left/Right Degeneration, `advance`, `evaluate`, and Non-Exhaustion
+# TwinPrimeMarkov: 2-Bit `BeatDialytika` State Machine, `advance`, `evaluate`, and Non-Exhaustion
 
-Formalizes the `TwinPrimeMarkov` state machine strictly on the dual (`BeatDialytika`):
+Formalizes the `TwinPrimeMarkov` state machine strictly on the dual using only the 2-bit `BeatDialytika`:
 - Initial wheel at `1` (`supply = 1 : ℚ`, `currentT = 1`, `tracker = BeatDialytika.complexRest`)
 - `factorPhase n t` (`(t % n : ℚ) / n`): deterministic `1 / n` rotational advance under `t ↦ t + 1`
-- `ScanDipole`: 2D scanline dipole `(left : Bool, right : Bool)` (`0b00`..`0b11`)
-- `DegenerateHit`: degenerates independent left-only `(true, false)` and right-only `(false, true)`
-  scanline hits into symmetric `either` (`neither | either | both`)
-- `advance`: increments `t ↦ t + 1` and deterministically recomputes `(ScanDipole, f1, f2)` at `n = t + 1`
-  (`neither` on composites, `either` with `1 / 2` at `2`, `both` with `1 / p, 2 / p` at odd primes `p ≥ 3`)
-- `evaluate`: acts via `degenerate scan` over `BeatDialytika` (never forging `twinPrimeNode` or
-  `twinPrimeRest` from dual density alone), leaving `supply` unchanged on `neither` and scaling by
-  `(1 - f1)` / `(1 - f2)` on `either` / `both`
-- Proved `evaluate_swap`, `evaluate_twinBit_false`, `advance_reduction_in_unit_interval`, and
+- `advance`: increments `n = st.currentT + 1` and returns `(BeatDialytika, f : ℚ)`
+  (`(complexRest, 0)` on composites, `(hit, 1 / 2)` at `2`, `(hit, 2 / n)` at odd primes `n ≥ 3`)
+- `evaluate`: branches on `stepBeat.restBit`, leaving `supply` unchanged when open and scaling by
+  `(1 - f)` + folding via `BeatDialytika.fold` on `hit` (never forging `twinPrimeNode` / `twinPrimeRest`)
+- Proved `evaluate_twinBit_false`, `advance_reduction_in_unit_interval`, and
   `markov_loop_never_exhausts` cleanly with zero `sorry`s.
 -/
 
@@ -62,53 +58,10 @@ theorem factorPhase_succ {n : ℕ} (hn : 0 < n) (t : ℕ) :
           _ = 0 := Nat.mod_self n
     simp [hmod]
 
-/-- Raw 2D scanline dipole `(left, right)` tracking independent hits on the left
-and right scanlines. -/
-structure ScanDipole where
-  left : Bool
-  right : Bool
-  deriving DecidableEq, Repr
-
-/-- 2-bit encoding (`BitVec 2`) of the 2D scanline dipole. -/
-@[simp]
-def ScanDipole.bits (d : ScanDipole) : BitVec 2 :=
-  match d.left, d.right with
-  | false, false => 0b00#2
-  | false, true  => 0b01#2
-  | true,  false => 0b10#2
-  | true,  true  => 0b11#2
-
-/-- Degenerated scanline outcome collapsing independent left-only `(true, false)` and
-right-only `(false, true)` hits into symmetric `either`. -/
-inductive DegenerateHit where
-  | neither
-  | either
-  | both
-  deriving DecidableEq, Repr
-
-/-- 2D symmetric dipole `(anyHit, bothHit)` representing `DegenerateHit` (`0b01` unreachable). -/
-@[simp]
-def DegenerateHit.bits : DegenerateHit → BitVec 2
-  | .neither => 0b00#2
-  | .either  => 0b10#2
-  | .both    => 0b11#2
-
-/-- Degenerate the independent left/right scanlines (`(true, false)` and `(false, true)`
-both map to `either`). -/
-@[simp]
-def degenerate (d : ScanDipole) : DegenerateHit :=
-  match d.left, d.right with
-  | false, false => .neither
-  | true,  false => .either
-  | false, true  => .either
-  | true,  true  => .both
-
-theorem degenerate_swap (l r : Bool) :
-    degenerate ⟨l, r⟩ = degenerate ⟨r, l⟩ := by
-  cases l <;> cases r <;> rfl
+/- ✂️ deleted ScanDipole / DegenerateHit (2-bit BeatDialytika only) ✂️ -/
 
 /-- Source node state `T`: stage index `currentT`, remaining wheel `supply`,
-and `BeatDialytika` dipole `tracker`. -/
+and 2-bit `BeatDialytika` dipole `tracker`. -/
 structure MarkovState where
   currentT : ℕ
   supply : ℚ
@@ -121,79 +74,60 @@ def init : MarkovState :=
     supply := 1
     tracker := BeatDialytika.complexRest }
 
-/-- Evaluate a 2D scanline dipole `scan` via `degenerate scan`, with fractional scalar
-reductions `f1` (single-scanline hit) and `f2` (both-scanline hit):
-- `neither`: `supply` and `tracker` remain the same (`complexRest`).
-- `either`: `supply` scales by `(1 - f1)` and `tracker` folds against `BeatDialytika.hit`.
-- `both`: `supply` scales by `(1 - f2)` and `tracker` folds against `BeatDialytika.hit`. -/
-def evaluate (st : MarkovState) (scan : ScanDipole) (f1 f2 : ℚ) : MarkovState :=
-  match degenerate scan with
-  | .neither =>
+/-- Evaluate a 2-bit `BeatDialytika` encounter `stepBeat` and scalar reduction `f`:
+- open (`restBit = true`): `supply` and `tracker` remain the same.
+- closed (`restBit = false`): `supply` scales by `(1 - f)` and `tracker` folds via
+  `BeatDialytika.fold`. -/
+def evaluate (st : MarkovState) (stepBeat : BeatDialytika) (f : ℚ) : MarkovState :=
+  if stepBeat.restBit then
     { st with currentT := st.currentT + 1 }
-  | .either =>
+  else
     { currentT := st.currentT + 1
-      supply := (1 - f1) * st.supply
+      supply := (1 - f) * st.supply
       /- ✂️ transits to positions are prohibité, stay on dual my friend ✂️ -/
-      tracker := BeatDialytika.fold st.tracker BeatDialytika.hit }
-  | .both =>
-    { currentT := st.currentT + 1
-      supply := (1 - f2) * st.supply
-      /- ✂️ transits to positions are prohibité, stay on dual my friend ✂️ -/
-      tracker := BeatDialytika.fold st.tracker BeatDialytika.hit }
+      tracker := BeatDialytika.fold st.tracker stepBeat }
 
-theorem evaluate_swap (st : MarkovState) (l r : Bool) (f1 f2 : ℚ) :
-    evaluate st ⟨l, r⟩ f1 f2 = evaluate st ⟨r, l⟩ f1 f2 := by
-  cases l <;> cases r <;> rfl
+theorem evaluate_open_supply (st : MarkovState) (f : ℚ) :
+    (evaluate st BeatDialytika.complexRest f).supply = st.supply := rfl
 
-theorem evaluate_neither_supply (st : MarkovState) (f1 f2 : ℚ) :
-    (evaluate st ⟨false, false⟩ f1 f2).supply = st.supply := rfl
+theorem evaluate_hit_supply (st : MarkovState) (f : ℚ) :
+    (evaluate st BeatDialytika.hit f).supply = (1 - f) * st.supply := rfl
 
-theorem evaluate_either_supply (st : MarkovState) (f1 f2 : ℚ) :
-    (evaluate st ⟨true, false⟩ f1 f2).supply = (1 - f1) * st.supply := rfl
-
-theorem evaluate_both_supply (st : MarkovState) (f1 f2 : ℚ) :
-    (evaluate st ⟨true, true⟩ f1 f2).supply = (1 - f2) * st.supply := rfl
+/- ✂️ deleted evaluate_swap / neither / either / both supply lemmas ✂️ -/
 
 /-- Pure dual evaluation never fabricates certified twin-prime states (`twinPrimeNode` or
 `twinPrimeRest`) when `st.tracker.twinBit = false`. -/
-theorem evaluate_twinBit_false (st : MarkovState) (scan : ScanDipole) (f1 f2 : ℚ)
+theorem evaluate_twinBit_false (st : MarkovState) (stepBeat : BeatDialytika) (f : ℚ)
     (htwin : st.tracker.twinBit = false) :
-    (evaluate st scan f1 f2).tracker.twinBit = false := by
+    (evaluate st stepBeat f).tracker.twinBit = false := by
+  rcases st with ⟨currentT, supply, tracker⟩
   unfold evaluate
-  cases degenerate scan with
-  | neither => simpa using htwin
-  | either => cases st.tracker <;> simp
-  | both => cases st.tracker <;> simp
+  cases stepBeat <;> cases tracker <;> simp_all
 
-theorem evaluate_supply_pos (st : MarkovState) (scan : ScanDipole) (f1 f2 : ℚ)
-    (hpos : 0 < st.supply)
-    (hf1 : degenerate scan = .either → f1 < 1)
-    (hf2 : degenerate scan = .both → f2 < 1) :
-    0 < (evaluate st scan f1 f2).supply := by
+theorem evaluate_supply_pos (st : MarkovState) (stepBeat : BeatDialytika) (f : ℚ)
+    (hpos : 0 < st.supply) (hf : stepBeat.restBit = false → f < 1) :
+    0 < (evaluate st stepBeat f).supply := by
   unfold evaluate
-  cases hdeg : degenerate scan with
-  | neither => simpa using hpos
-  | either =>
-    have hrem : 0 < 1 - f1 := sub_pos.mpr (hf1 hdeg)
-    simpa using mul_pos hrem hpos
-  | both =>
-    have hrem : 0 < 1 - f2 := sub_pos.mpr (hf2 hdeg)
-    simpa using mul_pos hrem hpos
+  cases stepBeat <;> simp [BeatDialytika.restBit] at hf ⊢
+  · exact mul_pos (sub_pos.mpr hf) hpos
+  · exact hpos
+  · exact mul_pos (sub_pos.mpr hf) hpos
+  · exact hpos
 
-/-- Step output returned by `advance`: 2D scanline dipole and `(f1, f2)` reduction fractions. -/
-abbrev StepOutput := ScanDipole × ℚ × ℚ
+/-- Step output returned by `advance`: 2-bit `BeatDialytika` and reduction fraction `f`. -/
+abbrev StepOutput := BeatDialytika × ℚ
 
 /-- Iterate `advance` + `evaluate` for `n` steps, looping back to `MarkovState`. -/
 def runSteps (stepOp : MarkovState → StepOutput) : ℕ → MarkovState → MarkovState
   | 0, st => st
   | n + 1, st =>
-    let (scan, f1, f2) := stepOp st
-    runSteps stepOp n (evaluate st scan f1 f2)
+    let (stepBeat, f) := stepOp st
+    runSteps stepOp n (evaluate st stepBeat f)
 
-/-- Conditional structural theorem: if every step has reduction factors `f1 < 1` and `f2 < 1`,
+/-- Conditional structural theorem: if every step has reduction factor `f < 1`,
 any positive starting supply stays strictly positive after `n` loop iterations. -/
 theorem runSteps_supply_pos (stepOp : MarkovState → StepOutput)
-    (hf : ∀ s, (stepOp s).2.1 < 1 ∧ (stepOp s).2.2 < 1) :
+    (hf : ∀ s, (stepOp s).2 < 1) :
     ∀ n (st : MarkovState), 0 < st.supply → 0 < (runSteps stepOp n st).supply := by
   intro n
   induction n with
@@ -205,31 +139,26 @@ theorem runSteps_supply_pos (stepOp : MarkovState → StepOutput)
     unfold runSteps
     dsimp only
     apply ih
-    exact evaluate_supply_pos st (stepOp st).1 (stepOp st).2.1 (stepOp st).2.2 hpos
-      (fun _ => (hf st).1) (fun _ => (hf st).2)
+    exact evaluate_supply_pos st (stepOp st).1 (stepOp st).2 hpos (fun _ => hf st)
 
 theorem runSteps_from_init_pos (stepOp : MarkovState → StepOutput)
-    (hf : ∀ s, (stepOp s).2.1 < 1 ∧ (stepOp s).2.2 < 1) (n : ℕ) :
+    (hf : ∀ s, (stepOp s).2 < 1) (n : ℕ) :
     0 < (runSteps stepOp n init).supply :=
   runSteps_supply_pos stepOp hf n init (by decide)
 
-/-- Deterministic `advance`: increments `t ↦ t + 1` and queries the incoming harmonic
-factor `n = st.currentT + 1`. Composites are inert (`⟨false, false⟩`, `0`, `0`), `2` hits
-one scanline (`1 / 2`), and odd primes `p ≥ 3` hit both scanlines (`1 / p, 2 / p`). -/
+/-- Deterministic `advance`: increments `n = st.currentT + 1` and returns `(BeatDialytika, f)`.
+Composites return `(complexRest, 0)`, `2` returns `(hit, 1 / 2)`, and odd primes `n ≥ 3`
+return `(hit, 2 / n)`. -/
 def advance (st : MarkovState) : StepOutput :=
   let n := st.currentT + 1
   if Nat.Prime n then
-    if n == 2 then
-      (⟨true, false⟩, (1 : ℚ) / 2, 0)
-    else
-      (⟨true, true⟩, (1 : ℚ) / (n : ℚ), (2 : ℚ) / (n : ℚ))
+    (BeatDialytika.hit, if n == 2 then (1 : ℚ) / 2 else (2 : ℚ) / (n : ℚ))
   else
-    (⟨false, false⟩, 0, 0)
+    (BeatDialytika.complexRest, 0)
 
-/-- Proved unit-interval bound for `advance`: every reduction fraction `(f1, f2)` lies in `[0, 1)`. -/
+/-- Proved unit-interval bound for `advance`: `0 ≤ f < 1` for every `MarkovState`. -/
 theorem advance_reduction_in_unit_interval (st : MarkovState) :
-    (0 ≤ (advance st).2.1 ∧ (advance st).2.1 < 1) ∧
-      (0 ≤ (advance st).2.2 ∧ (advance st).2.2 < 1) := by
+    0 ≤ (advance st).2 ∧ (advance st).2 < 1 := by
   unfold advance
   dsimp only
   set n := st.currentT + 1
@@ -245,20 +174,16 @@ theorem advance_reduction_in_unit_interval (st : MarkovState) :
         omega
       have hnQ : (0 : ℚ) < (n : ℚ) := by exact_mod_cast (by omega : 0 < n)
       have hnQ3 : (3 : ℚ) ≤ (n : ℚ) := by exact_mod_cast hn3
-      refine ⟨⟨by positivity, ?_⟩, ⟨by positivity, ?_⟩⟩
-      · rw [div_lt_one hnQ]
-        linarith
-      · rw [div_lt_one hnQ]
-        linarith
+      refine ⟨by positivity, ?_⟩
+      rw [div_lt_one hnQ]
+      linarith
   · simp [hp]
 
 /-- Unconditional Markov loop non-exhaustion theorem (zero `sorry`s):
 starting at `1`, `0 < supply` for every finite number of `advance` + `evaluate` steps `n`. -/
 theorem markov_loop_never_exhausts (n : ℕ) :
     0 < (runSteps advance n init).supply :=
-  runSteps_from_init_pos advance
-    (fun st => ⟨(advance_reduction_in_unit_interval st).1.2,
-      (advance_reduction_in_unit_interval st).2.2⟩) n
+  runSteps_from_init_pos advance (fun st => (advance_reduction_in_unit_interval st).2) n
 
 theorem test_markov_first_steps :
     (runSteps advance 1 init).supply = 1 / 2 ∧
