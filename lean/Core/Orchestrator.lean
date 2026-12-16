@@ -16,7 +16,7 @@ Runs the second-run analysis using `OstinatoDialytika` for each factor:
 - Executable factor orchestrator (`StepReport`, `step`, `runFactors`, `runThrough`)
 - Observations 1–7 for C-Dialytika:
   1. Dual surjectivity onto `Fin o.period`
-  2. Beat `L` (`0 mod L`) always open (`complexRest`), preserved by `BeatDialytika.fold`
+  2. Beat `L` (`0 mod L`) always open (`complexRest`), preserved by `BeatDialytika.fold_twin`
   3. Two-lock CRT lifting: unique left (`-1`) and right (`+1`) closures mod `p`,
      distinct for `p ≥ 3`, leaving exactly `p - 2` surviving open centres
      (`≥ 3` for `p ≥ 5`)
@@ -134,7 +134,7 @@ theorem obs1_dual_surjective (o : OstinatoDialytika) :
   exact Nat.mod_eq_of_lt hk
 
 /-- Observation 2: for every factor `n > 1`, beat `n` (`0 mod n`) is `complexRest`,
-and `BeatDialytika.fold` preserves `complexRest`. -/
+and `BeatDialytika.fold_twin` preserves `complexRest`. -/
 theorem obs2_factor_period_open (n : ℕ) (hn : 1 < n) :
     (factor n hn).beatAt n = BeatDialytika.complexRest := by
   rw [factor_beatAt_eq_complexRest_iff n hn (by omega)]
@@ -151,7 +151,7 @@ theorem obs2_factor_period_open (n : ℕ) (hn : 1 < n) :
 theorem obs2_fold_preserves_open (object incoming : OstinatoDialytika) {t : ℕ}
     (h1 : object.beatAt t = BeatDialytika.complexRest)
     (h2 : incoming.beatAt t = BeatDialytika.complexRest) :
-    BeatDialytika.fold (object.beatAt t) (incoming.beatAt t) = BeatDialytika.complexRest := by
+    BeatDialytika.fold_twin (object.beatAt t) (incoming.beatAt t) = BeatDialytika.complexRest := by
   rw [h1, h2]
   rfl
 
@@ -697,7 +697,7 @@ theorem foldLeft_preserves_not_hit (object incoming : OstinatoDialytika) {t : �
     object.beatAt t ≠ BeatDialytika.hit ∧ (decomposeRight object incoming).beatAt t ≠ BeatDialytika.hit := by
   rw [foldLeft_beatAt] at h
   cases ho : object.beatAt t <;> cases hi : (decomposeRight object incoming).beatAt t <;>
-    simp_all [BeatDialytika.fold]
+    simp_all [BeatDialytika.fold_twin]
 
 theorem coversTwinPrimesThrough_init :
     CoversTwinPrimesThrough init.accumulator 2 := by
@@ -839,7 +839,7 @@ theorem twin_certifies_model_pair (o : OstinatoDialytika) (r t : ℕ)
 
 /-- **Twin Permanence (Never Invalidated):** once an open centre `t` is certified inside
 `inTwinEffectiveRange r t` at stage `r ≥ 2`, NO factor `m > 1` with `m ≠ t - 1 ∧ m ≠ t + 1`
-can divide either flank or close `t` under `BeatDialytika.fold`. Only the twin flanks
+can divide either flank or close `t` under `BeatDialytika.fold_twin`. Only the twin flanks
 `t - 1` and `t + 1` themselves close `t` (turning it into `twinPrimeNode`). -/
 theorem twin_certified_never_invalidated {o : OstinatoDialytika} {r t m : ℕ}
     (hr : 2 ≤ r)
@@ -848,7 +848,7 @@ theorem twin_certified_never_invalidated {o : OstinatoDialytika} {r t m : ℕ}
     (hopen : o.beatAt t = BeatDialytika.complexRest)
     (hm : 1 < m) (hne1 : m ≠ t - 1) (hne2 : m ≠ t + 1) :
     (factor m hm).beatAt t = BeatDialytika.complexRest ∧
-      BeatDialytika.fold (o.beatAt t) ((factor m hm).beatAt t) = BeatDialytika.complexRest := by
+      BeatDialytika.fold_twin (o.beatAt t) ((factor m hm).beatAt t) = BeatDialytika.complexRest := by
   have hne_hit : o.beatAt t ≠ BeatDialytika.hit := by rw [hopen]; decide
   have ht1 : 1 ≤ t := hrange.1
   have ht2 : 2 ≤ t := by
@@ -1499,7 +1499,7 @@ private theorem restBit_of_foldLeft_step (st : OrchestratorState) (m : ℕ) (hm 
       (OstinatoDialytika.foldLeft st.accumulator (factor m hm)).1 := rfl
   rw [hacc, foldLeft_beatAt] at hrest
   cases h1 : st.accumulator.beatAt t <;> cases h2 : (decomposeRight st.accumulator (factor m hm)).beatAt t <;>
-    simp [h1, h2, BeatDialytika.fold, BeatDialytika.restBit] at hrest ⊢
+    simp [h1, h2, BeatDialytika.fold_twin, BeatDialytika.restBit] at hrest ⊢
 
 theorem isSyncedState_step (st : OrchestratorState) (m : ℕ) (hm : 1 < m)
     (hsync : IsSyncedState st) :

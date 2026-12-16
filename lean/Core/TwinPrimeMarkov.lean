@@ -13,7 +13,7 @@ Formalizes the `TwinPrimeMarkov` state machine strictly on the dual using only t
 - `advance`: increments `n = st.currentT + 1` and returns `(BeatDialytika, f : ℚ)`
   (`(complexRest, 0)` on composites, `(hit, 1 / 2)` at `2`, `(hit, 2 / n)` at odd primes `n ≥ 3`)
 - `evaluate`: branches on `stepBeat.restBit`, leaving `supply` unchanged when open and scaling by
-  `(1 - f)` + folding via `BeatDialytika.fold` on `hit` (never forging `twinPrimeNode` / `twinPrimeRest`)
+  `(1 - f)` + folding via `BeatDialytika.fold_twin` on `hit` (never forging `twinPrimeNode` / `twinPrimeRest`)
 - Proved `evaluate_twinBit_false`, `advance_reduction_in_unit_interval`, and
   `markov_loop_never_exhausts` cleanly with zero `sorry`s.
 -/
@@ -77,7 +77,7 @@ def init : MarkovState :=
 /-- Evaluate a 2-bit `BeatDialytika` encounter `stepBeat` and scalar reduction `f`:
 - open (`restBit = true`): `supply` and `tracker` remain the same.
 - closed (`restBit = false`): `supply` scales by `(1 - f)` and `tracker` folds via
-  `BeatDialytika.fold`. -/
+  `BeatDialytika.fold_twin`. -/
 def evaluate (st : MarkovState) (stepBeat : BeatDialytika) (f : ℚ) : MarkovState :=
   if stepBeat.restBit then
     { st with currentT := st.currentT + 1 }
@@ -85,7 +85,7 @@ def evaluate (st : MarkovState) (stepBeat : BeatDialytika) (f : ℚ) : MarkovSta
     { currentT := st.currentT + 1
       supply := (1 - f) * st.supply
       /- ✂️ transits to positions are prohibité, stay on dual my friend ✂️ -/
-      tracker := BeatDialytika.fold st.tracker stepBeat }
+      tracker := BeatDialytika.fold_twin st.tracker stepBeat }
 
 theorem evaluate_open_supply (st : MarkovState) (f : ℚ) :
     (evaluate st BeatDialytika.complexRest f).supply = st.supply := rfl

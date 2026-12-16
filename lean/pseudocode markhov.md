@@ -25,7 +25,7 @@ TwinPrimeMarkov (Core/TwinPrimeMarkov.lean)
       | restBit = false -> hit fractional reduction
           currentT' = currentT + 1
           supply'   = (1 - f) * supply      [> 0 since f in [0, 1)]
-          tracker'  = BeatDialytika.fold tracker stepBeat
+          tracker'  = BeatDialytika.fold_twin tracker stepBeat
     return -> state'                        [markov_loop_never_exhausts: ∀ n, 0 < supply; twinBit stays false]
 ```
 
@@ -36,7 +36,7 @@ flowchart LR
     Init["init: T = 1, supply = 1, tracker = BeatDialytika.complexRest (0b01)"] --> T["Source Node: MarkovState (currentT, supply, tracker)"]
     T -- "advance: n = T + 1, rotate by 1/n" --> Eval{"evaluate: 2-bit BeatDialytika (restBit)"}
     Eval -- "complexRest (restBit = 1, f = 0)" --> Same["Remain Same: supply unchanged, tracker unchanged"]
-    Eval -- "hit (restBit = 0, f in [0, 1))" --> Hit["Reduce Fraction: supply' = (1 - f) * supply > 0, BeatDialytika.fold"]
+    Eval -- "hit (restBit = 0, f in [0, 1))" --> Hit["Reduce Fraction: supply' = (1 - f) * supply > 0, BeatDialytika.fold_twin"]
     Same --> T
     Hit --> T
 ```

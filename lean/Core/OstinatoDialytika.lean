@@ -211,7 +211,7 @@ theorem factor_gapCount_ge_three (n : ℕ) (hn : 2 < n) :
 def covers (left right : OstinatoDialytika) : Bool :=
   let span := Nat.lcm left.period right.period
   (List.range span).all (fun i =>
-    BeatDialytika.fold (left.beatAt0 i) (right.beatAt0 i) == left.beatAt0 i)
+    BeatDialytika.fold_twin (left.beatAt0 i) (right.beatAt0 i) == left.beatAt0 i)
 
 /-- `ostinato-dialytika-decompose-right`: find least common factor
 `2 ≤ d < incoming.period` dividing both periods such that BOTH `factor d`
@@ -265,7 +265,7 @@ def fromCycle (beats : List BeatDialytika) (nonempty : 0 < beats.length) (rank :
     largestFoldedRank := rank }
 
 /-- `ostinato-dialytika-fold-left`: decompose `incoming`, tile across `lcm`,
-fold pairwise via `BeatDialytika.fold`, tally gap counts, and reduce to
+fold pairwise via `BeatDialytika.fold_twin`, tally gap counts, and reduce to
 minimal repeating period. -/
 def foldLeft (object incoming : OstinatoDialytika) : OstinatoDialytika × Ostinato.FoldStats :=
   let unit := decomposeRight object incoming
@@ -275,13 +275,13 @@ def foldLeft (object incoming : OstinatoDialytika) : OstinatoDialytika × Ostina
   let subdivisions := span / l
   let spanPos : 0 < span := Nat.lcm_pos object.nonempty unit.nonempty
   let rawBeats := (List.range span).map (fun i =>
-    BeatDialytika.fold (object.beatAt0 i) (unit.beatAt0 i))
+    BeatDialytika.fold_twin (object.beatAt0 i) (unit.beatAt0 i))
   let copiedGaps := (List.range span).countP (fun i =>
     object.beatAt0 i == BeatDialytika.complexRest)
   let gapsCreated := copiedGaps - copiedGaps / subdivisions
   let gapsFilled := (List.range span).countP (fun i =>
     object.beatAt0 i == BeatDialytika.complexRest &&
-    BeatDialytika.fold (object.beatAt0 i) (unit.beatAt0 i) == BeatDialytika.hit)
+    BeatDialytika.fold_twin (object.beatAt0 i) (unit.beatAt0 i) == BeatDialytika.hit)
   let netGaps : ℤ := (gapsCreated : ℤ) - (gapsFilled : ℤ)
   let rank := max object.largestFoldedRank incoming.period
   let result := fromCycle rawBeats (by simp [rawBeats]; exact spanPos) rank
@@ -371,18 +371,18 @@ theorem fromCycle_beatAt0 (beats : List BeatDialytika) (hne : 0 < beats.length) 
 
 theorem foldLeft_beatAt0 (object incoming : OstinatoDialytika) (i : ℕ) :
     (foldLeft object incoming).1.beatAt0 i =
-      BeatDialytika.fold (object.beatAt0 i) ((decomposeRight object incoming).beatAt0 i) := by
+      BeatDialytika.fold_twin (object.beatAt0 i) ((decomposeRight object incoming).beatAt0 i) := by
   unfold foldLeft
   dsimp only
   set unit := decomposeRight object incoming
   set span := Nat.lcm object.period unit.period
   have hspanPos : 0 < span := Nat.lcm_pos object.nonempty unit.nonempty
   set rawBeats := (List.range span).map (fun j =>
-    BeatDialytika.fold (object.beatAt0 j) (unit.beatAt0 j))
+    BeatDialytika.fold_twin (object.beatAt0 j) (unit.beatAt0 j))
   have hlen : rawBeats.length = span := by simp [rawBeats]
   rw [fromCycle_beatAt0]
   have hget : rawBeats[i % rawBeats.length]'(Nat.mod_lt i (by simp [rawBeats]; exact hspanPos)) =
-      BeatDialytika.fold (object.beatAt0 (i % span)) (unit.beatAt0 (i % span)) := by
+      BeatDialytika.fold_twin (object.beatAt0 (i % span)) (unit.beatAt0 (i % span)) := by
     simp only [rawBeats, List.getElem_map, List.getElem_range]
     congr 2 <;> simp
   rw [hget, beatAt0_mod_dvd object (Nat.dvd_lcm_left _ _) i,
@@ -390,12 +390,12 @@ theorem foldLeft_beatAt0 (object incoming : OstinatoDialytika) (i : ℕ) :
 
 theorem foldLeft_beatAt (object incoming : OstinatoDialytika) (t : ℕ) :
     (foldLeft object incoming).1.beatAt t =
-      BeatDialytika.fold (object.beatAt t) ((decomposeRight object incoming).beatAt t) :=
+      BeatDialytika.fold_twin (object.beatAt t) ((decomposeRight object incoming).beatAt t) :=
   foldLeft_beatAt0 object incoming (t - 1)
 
 theorem obs7_decompose_preserves_object_beats (object unit : OstinatoDialytika)
     (hcov : object.covers unit = true) (i : ℕ) :
-    BeatDialytika.fold (object.beatAt0 i) (unit.beatAt0 i) = object.beatAt0 i := by
+    BeatDialytika.fold_twin (object.beatAt0 i) (unit.beatAt0 i) = object.beatAt0 i := by
   let span := Nat.lcm object.period unit.period
   have hspanPos : 0 < span := Nat.lcm_pos object.nonempty unit.nonempty
   unfold covers at hcov

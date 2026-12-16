@@ -43,9 +43,9 @@ Compact finite-graph chain on the dual (`lean/Core/`):
 
 8. define `beat-value` operator that returns an integer between zero and three = 1 * rest-bit + 2 * prime bit.
 
-9. define `beat-rotate` mutating operator: each quarter-turn ($\pi/2$) of a beat flips one dipole bit `hit -> primeNode -> primeRest -> complexRest -> hit.
+<!-- ✂️ removed mutating beat-rotate operator ✂️ -->
 
-10. define a pure `beat-fold` function that takes only two beats and zero context, yields complex-rest `iff` both rest bits are 1, otherwise hit.
+10. define static `beat-fold` (`Beat.fold`) and static `beat-fold-twin` (`Beat.fold_twin`) functions that take two beats and zero context, yielding `complexRest` `iff` both rest bits are `1`, otherwise `hit`.
 
 11. define `ostinato`, a finite cycle of beats representing a factor or folded factor series on $\mathbb{Z}/p\mathbb{Z}$, paired with a record of the largest rank that has in fact been folded into the series. We will not require that the largest folded factor be prime, though by consequence of other components in our machine, we will only see prime numbers in the record.
 
@@ -76,7 +76,7 @@ Compact finite-graph chain on the dual (`lean/Core/`):
 
 <!-- ✂️ transits to positions are prohibité, stay on dual my friend ✂️ -->
 
-> **Lean scope note (Definitions 3–14):** Lean (`Core.Beat`, `Core.Ostinato`, `Core.SoloOrchestrator`) formalizes the discrete 2-bit dipole (`BitVec 2`), pure `fold`, `decomposeRightPair`, `foldLeft`, `fromCycle`, and exact rational `spectralTransmittance : ℚ := 1 - 1/n`. The continuous $U(1)/\mathbb{C}$ phase model ($\psi_n(t) = e^{2\pi i t u}$, unit-circle measures in Definitions 3–6, 14), `beat-value`, and `beat-rotate` (Definitions 8–9) are conceptual descriptions not formalized in `Core/`.
+> **Lean scope note (Definitions 3–14):** Lean (`Core.Beat`, `Core.Ostinato`, `Core.SoloOrchestrator`) formalizes the discrete 2-bit dipole (`BitVec 2`), static `Beat.fold` and `Beat.fold_twin`, `decomposeRightPair`, `foldLeft`, `fromCycle`, and exact rational `spectralTransmittance : ℚ := 1 - 1/n`. The continuous $U(1)/\mathbb{C}$ phase model ($\psi_n(t) = e^{2\pi i t u}$, unit-circle measures in Definitions 3–6, 14) and `beat-value` (Definition 8) are conceptual descriptions not formalized in `Core/`.
 
 ### Observations
 
@@ -126,18 +126,18 @@ To run the same frequency-space analysis on twin-prime centres $(t - 1, t + 1)$ 
     - `twinPrimeNode` (`0b10`): dipole state `twinBit = 1`, `restBit = 0`,
     - `twinPrimeRest` (`0b11`): dipole state `twinBit = 1`, `restBit = 1`.
     <!-- ✂️ transits to positions are prohibité, stay on dual my friend ✂️ -->
-    Define the pure `beat-dialytika-fold` function taking two `beat-dialytika` states: it returns `complexRest` iff both rest bits are `1`, and `hit` otherwise.
+    Define the static `beat-dialytika-fold-twin` (`BeatDialytika.fold_twin`, delegating to `Beat.fold_twin`) taking two `beat-dialytika` states: it returns `complexRest` iff both rest bits are `1`, and `hit` otherwise.
 
 17. define `ostinato-dialytika` (`Core.OstinatoDialytika`): a finite nonempty cycle of `beat-dialytika` paired with `largestFoldedRank`.
     - For harmonic factor $n > 1$, `ostinato-dialytika.factor n` places `hit` at beats $1$ and $n - 1$ ($t \equiv \pm 1 \pmod n$) and `complexRest` at every remaining beat (for $n = 2$, both flanks coincide at beat $1$, giving `[hit, complexRest]` with `gapCount = 1`; for $n \ge 3$, `hitCount = 2` and `gapCount = n - 2`).
-    - Define `ostinato-dialytika-decompose-right` (`decomposeRightPair` / `decomposeRight`) and `ostinato-dialytika-fold-left` (`foldLeft`) over `BeatDialytika.fold`: `decomposeRightPair` finds the **first** common divisor `d` (`2 ≤ d < r`) of `l` and `r`, and **then** requires `1 < r / d`, both `factor d` and `factor (r / d)` to be covered by `object`, and `pureIncoming || object.covers incoming` (returning `none` without checking larger divisors if that smallest `d` fails), guaranteeing `foldLeft` preserves every beat of `object` whenever decomposition fires (`obs7_decomposeRight_preserves_object_beats`), while `foldLeft` tiles over `span = lcm(l, r_decomposed)` and compresses via `fromCycle`.
+    - Define `ostinato-dialytika-decompose-right` (`decomposeRightPair` / `decomposeRight`) and `ostinato-dialytika-fold-left` (`foldLeft`) over `BeatDialytika.fold_twin`: `decomposeRightPair` finds the **first** common divisor `d` (`2 ≤ d < r`) of `l` and `r`, and **then** requires `1 < r / d`, both `factor d` and `factor (r / d)` to be covered by `object`, and `pureIncoming || object.covers incoming` (returning `none` without checking larger divisors if that smallest `d` fails), guaranteeing `foldLeft` preserves every beat of `object` whenever decomposition fires (`obs7_decomposeRight_preserves_object_beats`), while `foldLeft` tiles over `span = lcm(l, r_decomposed)` and compresses via `fromCycle`.
 
 18. define `orchestrator` (`Core.Orchestrator`): tracks contiguous coverage watermark `contiguousThrough` and `certifiedCentres`, runs `runThrough` sequentially across integer ranks $n \ge 2$ (`3..through` from `factor 2`, `runThrough_succ`), and proves via `nextPrime r` and `composite_between_primes_inert` that intermediate composites $r < m < \text{nextPrime } r$ preserve all accumulator beats on the dual cycle identically. <!-- ✂️ transits to positions are prohibité, stay on dual my friend ✂️ -->
 
 ### Observations (Second Run: C-Dialytika)
 
 1. **Dual surjectivity:** Every natural centre $t$ maps surjectively onto `Fin o.period` via $t \bmod L$.
-2. **Beat $L$ always open:** For every factor $n > 1$, $n \nmid (n - 1)$ and $n \nmid (n + 1)$, so beat $n$ (`0 mod n`) is always `complexRest`, and `BeatDialytika.fold` preserves `complexRest` at beat $L$ across every fold.
+2. **Beat $L$ always open:** For every factor $n > 1$, $n \nmid (n - 1)$ and $n \nmid (n + 1)$, so beat $n$ (`0 mod n`) is always `complexRest`, and `BeatDialytika.fold_twin` preserves `complexRest` at beat $L$ across every fold.
 3. **Two-lock CRT lifting:** When an odd prime $p \ge 3$ ($p \nmid L$) enters an accumulator of period $L$, each open centre $a \ge 1$ lifts to $p$ copies $a, a + L, \ldots, a + (p - 1)L$ hitting all $p$ residues mod $p$ bijectively:
    - One unique copy closes on the left flank ($a + k_L L \equiv +1 \pmod p$).
    - One unique copy closes on the right flank ($a + k_R L \equiv -1 \pmod p$).

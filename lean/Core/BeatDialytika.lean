@@ -87,37 +87,37 @@ theorem twinBit_ofDipole (t r : Bool) : (ofDipole t r).twinBit = t := by
 theorem restBit_ofDipole (p r : Bool) : (ofDipole p r).restBit = r := by
   cases p <;> cases r <;> rfl
 
-/-- Pure `beat-dialytika-fold`: returns `complexRest` iff both beats have
-their rest bit set (`0b01`), i.e. neither probe `x - 1` nor `x + 1` is hit. -/
+/-- Static `beat-dialytika-fold-twin`: delegates to `Beat.fold_twin`, returning
+`complexRest` iff both beats have their rest bit set (`0b01`). -/
 @[simp]
-def fold (a b : BeatDialytika) : BeatDialytika :=
-  if (a.bits &&& b.bits &&& 0b01#2) == 0b01#2 then complexRest else hit
+def fold_twin (a b : BeatDialytika) : BeatDialytika :=
+  ofBeat (Beat.fold_twin a.toBeat b.toBeat)
 
-theorem fold_eq_ofDipole (a b : BeatDialytika) :
-    fold a b = ofDipole false (a.restBit && b.restBit) := by
+theorem fold_twin_eq_ofDipole (a b : BeatDialytika) :
+    fold_twin a b = ofDipole false (a.restBit && b.restBit) := by
   cases a <;> cases b <;> decide
 
-theorem fold_eq_complexRest_iff (a b : BeatDialytika) :
-    fold a b = complexRest ↔
+theorem fold_twin_eq_complexRest_iff (a b : BeatDialytika) :
+    fold_twin a b = complexRest ↔
       (a = complexRest ∨ a = twinPrimeRest) ∧
       (b = complexRest ∨ b = twinPrimeRest) := by
   cases a <;> cases b <;> decide
 
-theorem fold_eq_hit_iff (a b : BeatDialytika) :
-    fold a b = hit ↔
+theorem fold_twin_eq_hit_iff (a b : BeatDialytika) :
+    fold_twin a b = hit ↔
       ¬ ((a = complexRest ∨ a = twinPrimeRest) ∧
          (b = complexRest ∨ b = twinPrimeRest)) := by
   cases a <;> cases b <;> decide
 
-theorem fold_comm (a b : BeatDialytika) : fold a b = fold b a := by
+theorem fold_twin_comm (a b : BeatDialytika) : fold_twin a b = fold_twin b a := by
   cases a <;> cases b <;> decide
 
-theorem fold_assoc (a b c : BeatDialytika) :
-    fold (fold a b) c = fold a (fold b c) := by
+theorem fold_twin_assoc (a b c : BeatDialytika) :
+    fold_twin (fold_twin a b) c = fold_twin a (fold_twin b c) := by
   cases a <;> cases b <;> cases c <;> decide
 
-theorem fold_toBeat (a b : BeatDialytika) :
-    (fold a b).toBeat = Beat.fold a.toBeat b.toBeat := by
+theorem fold_twin_toBeat (a b : BeatDialytika) :
+    (fold_twin a b).toBeat = Beat.fold_twin a.toBeat b.toBeat := by
   cases a <;> cases b <;> decide
 
 /-- Elementary C-Dialytika beat at centre `x` for harmonic factor `n`:
