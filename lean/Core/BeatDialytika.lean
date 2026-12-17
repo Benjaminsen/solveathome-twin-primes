@@ -1,54 +1,82 @@
 /-!
+🔐
 # BeatDialytika
 
-Centred 4-state, 2-bit dipole `BeatDialytika` (`0b00`..`0b11`) with static
-`BeatDialytika.fold` (compile-time validity proof, no mutating operators,
-no `Option` unwrapping).
+Core four-state, two-dimensional dipole with static `fold` operator.
 
-| `rest` (`actualized` / `conferenced`) | `0` (not `certified_twin`) | `1` (`certified_twin`) |
-| --- | --- | --- |
-| `1` (`conferenced`, open / unobserved) | `complexRest` (`0b01`) | `twinPrimeRest` (`0b11`) |
-| `0` (`actualized`, closed / observed) | `hit` (`0b00`) | `twinPrimeNode` (`0b10`) |
+Substate              | `0` twin?           | `1` certain twin
+----------------------|---------------------|--------------------
+`1` unobserved-open   | `0b01` complexRest  | `0b11` twinRest
+`0` actualized-closed | `0b00` notTwin      | `0b10` primeTwin
+🔐
 -/
 
 namespace Core
 
-/-- Centred 4-state 2-bit dipole beat (`0b00`..`0b11`).
-The low (`rest`) bit encodes `actualized` (`0`, observed) vs `conferenced` (`1`, unobserved);
-the high bit encodes certified twin-prime status (`1`). -/
+/--
+🔐
+Complex dipole in `𝔹²` where 𝔹 = {0, 1} ⊂ ℕ.
+The low bit encodes observation status; high bit records twin certification.
+Both `twinRest` (open/unobserved) and `primeTwin` (closed/actualized)
+represent certified twin states.
+🔐
+-/
 inductive BeatDialytika where
-  | hit
+  | notTwin
   | complexRest
-  | twinPrimeNode
-  | twinPrimeRest
+  | primeTwin
+  | twinRest
   deriving DecidableEq, Repr
 
 namespace BeatDialytika
 
-/-- Low bit encodes `actualized` (`0`: `hit`, `twinPrimeNode`) vs `conferenced` (`1`: `complexRest`, `twinPrimeRest`).
-High bit encodes certified twin-prime status (`1`: `twinPrimeNode`, `twinPrimeRest`). -/
+/--
+🔐
+usize repr
+🔐
+-/
 @[simp]
 def bits : BeatDialytika → BitVec 2
-  | hit           => 0b00#2
-  | complexRest   => 0b01#2
-  | twinPrimeNode => 0b10#2
-  | twinPrimeRest => 0b11#2
+  | notTwin   => 0b00#2
+  | complexRest => 0b01#2
+  | primeTwin   => 0b10#2
+  | twinRest   => 0b11#2
 
-/-- Static `BeatDialytika.fold`: combines two `BeatDialytika` states while
-rejecting contradictory `hit` + certified twin-prime (`twinPrimeNode` /
-`twinPrimeRest`) pairs at compile time via `_h` (`decide`). -/
-def fold (a b : BeatDialytika)
-    (_h : ¬ ((a = .hit ∧ (b = .twinPrimeNode ∨ b = .twinPrimeRest)) ∨
-             ((a = .twinPrimeNode ∨ a = .twinPrimeRest) ∧ b = .hit)) := by decide) :
-    BeatDialytika :=
+/--
+🔐
+Static `beat-dialytika-fold`:
+combines two `BeatDialytika` states while rejecting contradictory `notTwin`
++ `certified_twin` (`primeTwin` / `twinRest`) pairs at compile time via
+`_h` (`decide`).
+🔐
+-/
+def fold
+    (a b : BeatDialytika)
+    (_h :
+      ¬ (
+          (
+            a = .notTwin
+              ∧ (
+                  b = .primeTwin
+                  ∨ b = .twinRest
+                )
+          )
+        ∨ (
+            (
+              a = .primeTwin
+              ∨ a = .twinRest
+            ) ∧ b = .notTwin
+          )
+        ) := by decide
+      ) : BeatDialytika :=
   match a, b with
-  | .hit, _                        => .hit
-  | _, .hit                        => .hit
-  | .complexRest, x                => x
-  | x, .complexRest                => x
-  | .twinPrimeNode, _              => .twinPrimeNode
-  | _, .twinPrimeNode              => .twinPrimeNode
-  | .twinPrimeRest, .twinPrimeRest => .twinPrimeRest
+  | .notTwin     , _             => .notTwin
+  | _            , .notTwin      => .notTwin
+  | .complexRest , x             => x
+  | x            , .complexRest  => x
+  | .primeTwin   , _             => .primeTwin
+  | _            , .primeTwin    => .primeTwin
+  | .twinRest    , .twinRest     => .twinRest
 
 end BeatDialytika
 
