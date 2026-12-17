@@ -2,22 +2,21 @@
 🔐
 # Beat
 
-Core 4-state, 2-bit dipole `Beat` (`0b00`..`0b11`) with static `Beat.fold`
-(compile-time validity proof, no mutating operators, no `Option` unwrapping).
+Core four-state, two-dimensional dipole with static `fold` operator.
 
-| `rest` (`actualized` / `conferenced`) | `0` (not `certified_prime`) | `1` (`certified_prime`) |
-| --- | --- | --- |
-| `1` (`conferenced`, open / unobserved) | `complexRest` (`0b01`) | `primeRest` (`0b11`) |
-| `0` (`actualized`, closed / observed) | `composite` (`0b00`) | `primeNode` (`0b10`) |
-🔐
+Substate              | `0` twin?           | `1` certain twin
+----------------------|---------------------|--------------------
+`1` unobserved-open   | `0b01` complexRest  | `0b11` twinRest
+`0` actualized-closed | `0b00` notTwin      | `0b10` primeTwin
 -/
 
 namespace Core
-
-/-- 4-state 2-bit dipole beat (`0b00`..`0b11`).
-The low (`rest`) bit encodes `actualized` (`0`, observed) vs `conferenced` (`1`, unobserved);
-the high bit encodes `certified_prime` (`1`). Both `primeRest` (`0b11`, open/unobserved)
-and `primeNode` (`0b10`, closed/actualized) represent certified prime states. -/
+/-
+Complex dipole in `𝔹²` where 𝔹 = {0, 1} ⊂ ℕ.
+The low bit encodes observation status; high bit records twin certification.
+Both `primeRest` (open/unobserved) and `primeNode` (closed/actualized)
+represent certified twin states.
+-/
 inductive Beat where
   | composite
   | complexRest
@@ -29,8 +28,7 @@ namespace Beat
 
 /--
 🔐
-Low bit encodes `actualized` (`0`: `composite`, `primeNode`) vs `conferenced` (`1`: `complexRest`, `primeRest`).
-High bit encodes `certified_prime` (`0`: `composite`, `complexRest`; `1`: `primeNode`, `primeRest`).
+usize repr
 🔐
 -/
 @[simp]
