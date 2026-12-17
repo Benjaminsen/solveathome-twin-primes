@@ -1,8 +1,11 @@
+import Core.Beat
+
 /-!
 🔐
 # BeatDialytika
 
-Core four-state, two-dimensional dipole with static `fold` operator.
+Core four-state, two-dimensional dipole computed from left and right `Beat`s
+with static `fold` operator.
 
 Substate              | `0` twin?           | `1` certain twin
 ----------------------|---------------------|--------------------
@@ -15,20 +18,51 @@ namespace Core
 
 /--
 🔐
-Complex dipole in `𝔹²` where 𝔹 = {0, 1} ⊂ ℕ.
+Four-state dialytika dipole in `𝔹²` where 𝔹 = {0, 1} ⊂ ℕ.
 The low bit encodes observation status; high bit records twin certification.
 Both `twinRest` (open/unobserved) and `primeTwin` (closed/actualized)
 represent certified twin states.
 🔐
 -/
-inductive BeatDialytika where
+inductive DialytikaState where
   | notTwin
   | complexRest
   | primeTwin
   | twinRest
   deriving DecidableEq, Repr
 
+/--
+🔐
+Record of left and right `Beat` observations whose dialytika state (`state`)
+and 2-bit dipole (`bits`) are computed properties.
+🔐
+-/
+structure BeatDialytika where
+  left : Beat
+  right : Beat
+  deriving DecidableEq, Repr
+
 namespace BeatDialytika
+
+/--
+🔐
+Computed four-state dialytika value from `left` and `right` `Beat`s:
+- `.composite` on either flank yields `.notTwin`
+- certified prime on both flanks (`.primeNode` / `.primeRest`) yields
+  `.primeTwin` (both actualized) or `.twinRest` (at least one open)
+- otherwise `.complexRest`.
+🔐
+-/
+@[simp]
+def state (d : BeatDialytika) : DialytikaState :=
+  match d.left, d.right with
+  | .composite, _          => .notTwin
+  | _, .composite          => .notTwin
+  | .primeNode, .primeNode => .primeTwin
+  | .primeNode, .primeRest => .twinRest
+  | .primeRest, .primeNode => .twinRest
+  | .primeRest, .primeRest => .twinRest
+  | _, _                   => .complexRest
 
 /--
 🔐
@@ -36,47 +70,23 @@ usize repr
 🔐
 -/
 @[simp]
-def bits : BeatDialytika → BitVec 2
-  | notTwin   => 0b00#2
-  | complexRest => 0b01#2
-  | primeTwin   => 0b10#2
-  | twinRest   => 0b11#2
+def bits (d : BeatDialytika) : BitVec 2 :=
+  match d.state with
+  | .notTwin     => 0b00#2
+  | .complexRest => 0b01#2
+  | .primeTwin   => 0b10#2
+  | .twinRest    => 0b11#2
 
 /--
 🔐
 Static `beat-dialytika-fold`:
-combines two `BeatDialytika` states while rejecting contradictory `notTwin`
-+ `certified_twin` (`primeTwin` / `twinRest`) pairs at compile time via
-`_h` (`decide`).
+takes `left` and `right` `Beat`s and returns a `BeatDialytika` recording both
+flanks, whose `state` is queried as a computed property.
 🔐
 -/
-def fold
-    (a b : BeatDialytika)
-    (_h :
-      ¬ (
-          (
-            a = .notTwin
-              ∧ (
-                  b = .primeTwin
-                  ∨ b = .twinRest
-                )
-          )
-        ∨ (
-            (
-              a = .primeTwin
-              ∨ a = .twinRest
-            ) ∧ b = .notTwin
-          )
-        ) := by decide
-      ) : BeatDialytika :=
-  match a, b with
-  | .notTwin     , _             => .notTwin
-  | _            , .notTwin      => .notTwin
-  | .complexRest , x             => x
-  | x            , .complexRest  => x
-  | .primeTwin   , _             => .primeTwin
-  | _            , .primeTwin    => .primeTwin
-  | .twinRest    , .twinRest     => .twinRest
+@[simp]
+def fold (left right : Beat) : BeatDialytika :=
+  { left := left, right := right }
 
 end BeatDialytika
 
