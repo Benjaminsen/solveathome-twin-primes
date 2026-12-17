@@ -1,7 +1,3 @@
 import Core.Beat
-import Core.Ostinato
-import Core.SoloOrchestrator
 import Core.BeatDialytika
-import Core.OstinatoDialytika
-import Core.Orchestrator
-import Core.TwinPrimeMarkov
+/- ✂️ wiped Core.TwinPrimeMarkov orchestrator; transits to positions are prohibité, stay on dual my friend ✂️ -/

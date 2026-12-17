@@ -127,6 +127,18 @@ historical roles explicitly rather than assigning them to the publisher.
 
 ### Proof specification and logical implications
 
+#### Euclid IX.20 in Lean
+
+**Q-euclid-markov-implementation · Lean-checked proof and source review.**
+For every natural `N`, the deterministic iteration builds a period `P`
+containing the primes through `N + 1` and maintains a positive rational
+supply with `supply * P = φ(P)`. A coprime residue `r` gives a least prime
+factor of `r + 2P` above `N`, by the same common-divisor argument as
+Euclid IX.20. The invariant applies along `actuate` with observations
+from `observe`. The latest source revision builds and the witness proof
+has the same steps as the audited proof. Recheck the coverage, totient and
+coprime-lift steps if the transition or witness changes. [Audit and validation](euclid-markov-audit.md)
+
 #### Research execution — Reviewed closeout and document ownership
 
 **Grade:** SPECIFICATION and reviewed integration only.

@@ -1,25 +1,25 @@
 /-!
-🔐 Beat (composite two dipole states) and Pure Static Folds
+🔐
+# Beat
 
-Core 4-state, 2-bit dipole `Beat`
+Core 4-state, 2-bit dipole `Beat` (`0b00`..`0b11`) with static `Beat.fold`
+(compile-time validity proof, no mutating operators, no `Option` unwrapping).
 
-substate       |  prime-closed   |  prime-open
-               |       0         |       1
----------------|-----------------|---------------
-rest-open   1  |  `complexRest`  |   `primeRest`
-rest-closed 0  |      `hit`      |   `primeNode`
-
-(`hit`, `complexRest`, `primeNode`, `primeRest`)
-with static `Beat.fold` and `Beat.fold_twin` operators (no mutating operators).
+| `rest` (`actualized` / `conferenced`) | `0` (not `certified_prime`) | `1` (`certified_prime`) |
+| --- | --- | --- |
+| `1` (`conferenced`, open / unobserved) | `complexRest` (`0b01`) | `primeRest` (`0b11`) |
+| `0` (`actualized`, closed / observed) | `composite` (`0b00`) | `primeNode` (`0b10`) |
 🔐
 -/
 
 namespace Core
 
 /-- 4-state 2-bit dipole beat (`0b00`..`0b11`).
-The `rest` bit encodes "uncertainty". -/
+The low (`rest`) bit encodes `actualized` (`0`, observed) vs `conferenced` (`1`, unobserved);
+the high bit encodes `certified_prime` (`1`). Both `primeRest` (`0b11`, open/unobserved)
+and `primeNode` (`0b10`, closed/actualized) represent certified prime states. -/
 inductive Beat where
-  | hit
+  | composite
   | complexRest
   | primeNode
   | primeRest
@@ -29,14 +29,13 @@ namespace Beat
 
 /--
 🔐
-Low bit encodes an unobserved state (`complexRest`, `primeRest`);
-the high bit encodes whether a state is known to be prime.
-A complexRest is an unobserved state in superposition.
+Low bit encodes `actualized` (`0`: `composite`, `primeNode`) vs `conferenced` (`1`: `complexRest`, `primeRest`).
+High bit encodes `certified_prime` (`0`: `composite`, `complexRest`; `1`: `primeNode`, `primeRest`).
 🔐
 -/
 @[simp]
 def bits : Beat → BitVec 2
-  | hit         => 0b00#2
+  | composite   => 0b00#2
   | complexRest => 0b01#2
   | primeNode   => 0b10#2
   | primeRest   => 0b11#2
@@ -44,60 +43,24 @@ def bits : Beat → BitVec 2
 /--
 🔐
 Static `beat-fold`:
-returns `complexRest` iff both beats have their rest bit set (`0b01`).
+combines two `Beat` states while rejecting contradictory `composite` + `certified_prime`
+(`primeNode` / `primeRest`) pairs at compile time via `_h` (`decide`).
 🔐
 -/
-@[simp]
-def fold (a b : Beat) : Beat :=
-  if (a.bits &&& b.bits &&& 0b01#2) == 0b01#2
-    then complexRest
-    else hit
-
-/--
-@TODO - deduplicate, disambiguate folding two single-prime beats into
-a BeatDialytika. all twin prime operations must be defined in
-`BeatDialytika` and not here.
-
-@TODO -
-Static `beat-fold-twin`:
-couples two beats (either twin flanks or centred cycles),
-returning `complexRest` iff both rest bits are set (`0b01`).
--/
-@[simp]
-def fold_twin (a b : Beat) : Beat :=
-  if (a.bits &&& b.bits &&& 0b01#2) == 0b01#2
-    then complexRest
-    else hit
-
-theorem fold_twin_eq_fold (a b : Beat) : fold_twin a b = fold a b := rfl
-
-theorem fold_eq_complexRest_iff (a b : Beat) :
-    fold a b = complexRest ↔ (a = complexRest ∨ a = primeRest) ∧ (b = complexRest ∨ b = primeRest) := by
-  cases a <;> cases b <;> decide
-
-theorem fold_eq_hit_iff (a b : Beat) :
-    fold a b = hit ↔ ¬ ((a = complexRest ∨ a = primeRest) ∧ (b = complexRest ∨ b = primeRest)) := by
-  cases a <;> cases b <;> decide
-
-theorem fold_comm (a b : Beat) : fold a b = fold b a := by
-  cases a <;> cases b <;> decide
-
-theorem fold_twin_eq_complexRest_iff (a b : Beat) :
-    fold_twin a b = complexRest ↔
-      (a = complexRest ∨ a = primeRest) ∧ (b = complexRest ∨ b = primeRest) := by
-  cases a <;> cases b <;> decide
-
-theorem fold_twin_eq_hit_iff (a b : Beat) :
-    fold_twin a b = hit ↔
-      ¬ ((a = complexRest ∨ a = primeRest) ∧ (b = complexRest ∨ b = primeRest)) := by
-  cases a <;> cases b <;> decide
-
-theorem fold_twin_comm (a b : Beat) : fold_twin a b = fold_twin b a := by
-  cases a <;> cases b <;> decide
-
-theorem fold_twin_assoc (a b c : Beat) :
-    fold_twin (fold_twin a b) c = fold_twin a (fold_twin b c) := by
-  cases a <;> cases b <;> cases c <;> decide
+def fold
+    (a b : Beat)
+    (_h :
+      ¬ ((a = .composite ∧ (b = .primeNode ∨ b = .primeRest)) ∨
+         ((a = .primeNode ∨ a = .primeRest) ∧ b = .composite)) := by decide)
+    : Beat :=
+  match a, b with
+  | .composite, _          => .composite
+  | _, .composite          => .composite
+  | .complexRest, x        => x
+  | x, .complexRest        => x
+  | .primeNode, _          => .primeNode
+  | _, .primeNode          => .primeNode
+  | .primeRest, .primeRest => .primeRest
 
 end Beat
 
