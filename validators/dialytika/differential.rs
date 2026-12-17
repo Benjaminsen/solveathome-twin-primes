@@ -23,6 +23,9 @@ const CASES: &[Case] = &[
     Case { id: "later-self-hit-twin-node-30", centre: 30, folds: &[2, 3, 4, 5, 29] },
     Case { id: "wrong-largest-fold-watermark-would-certify-48", centre: 48, folds: &[2, 3, 4, 5, 10] },
     Case { id: "periodic-seam-open-not-certificate-210", centre: 210, folds: &[2, 3, 4, 5, 6, 7] },
+    Case { id: "early-self-hit-does-not-block-first-certificate-30", centre: 30, folds: &[2, 3, 4, 29, 5] },
+    Case { id: "future-6-is-not-implicitly-committed-42", centre: 42, folds: &[2, 3, 4, 6, 5] },
+    Case { id: "explicit-next-6-commits-and-admits-42", centre: 42, folds: &[2, 3, 4, 6, 5, 6] },
 ];
 
 fn is_prime(n: u64) -> bool {
@@ -86,6 +89,7 @@ struct Outcome {
     watermark: u64,
     largest_folded_rank: u64,
     raw_periodic_open: bool,
+    committed_periodic_open: bool,
     in_range: bool,
     latched_model_twin: bool,
     cert_state: &'static str,
@@ -103,9 +107,11 @@ fn inspect(case: Case) -> Outcome {
         folded.push(rank);
         if rank == watermark + 1 {
             watermark = rank;
-            // Small fixture cases only. The real port need not enumerate a wheel/whole horizon.
+            // Only the committed prefix drives first admission. Future arrivals are
+            // advisory and are not implicitly drained when the missing rank arrives.
+            // Small fixtures only: a real port need not enumerate a whole horizon.
             for centre in 1..(watermark + 1).pow(2) - 1 {
-                if raw_periodic_open(centre, folded.iter().copied()) {
+                if raw_periodic_open(centre, 2..=watermark) {
                     latched.insert(centre);
                 }
             }
@@ -136,6 +142,7 @@ fn inspect(case: Case) -> Outcome {
         watermark,
         largest_folded_rank: *folded.last().expect("nonempty fixture folds"),
         raw_periodic_open: rest,
+        committed_periodic_open: raw_periodic_open(centre, 2..=watermark),
         in_range,
         latched_model_twin: latched,
         cert_state,
@@ -150,7 +157,7 @@ fn inspect(case: Case) -> Outcome {
 // The committed golden is independently generated; this serializes the outcomes
 // of the Rust-side integer reference for byte-for-byte comparison.
 fn render_reference() -> String {
-    let mut out = String::from("{\"schema\":\"paired-dialytika-differential/v1\",\"cases\":[\n");
+    let mut out = String::from("{\"schema\":\"paired-dialytika-differential/v2\",\"cases\":[\n");
     for (i, &case) in CASES.iter().enumerate() {
         let o = inspect(case);
         if i > 0 {
@@ -164,9 +171,9 @@ fn render_reference() -> String {
             write!(&mut out, "{}", rank).unwrap();
         }
         write!(&mut out,
-            "],\"centre\":{},\"watermark\":{},\"largest_folded_rank\":{},\"raw_periodic_open\":{},\"in_range\":{},\"latched_model_twin\":{},\"cert_state\":\"{}\",\"covered_proper_factor\":",
+            "],\"centre\":{},\"watermark\":{},\"largest_folded_rank\":{},\"raw_periodic_open\":{},\"committed_periodic_open\":{},\"in_range\":{},\"latched_model_twin\":{},\"cert_state\":\"{}\",\"covered_proper_factor\":",
             case.centre, o.watermark, o.largest_folded_rank, o.raw_periodic_open,
-            o.in_range, o.latched_model_twin, o.cert_state).unwrap();
+            o.committed_periodic_open, o.in_range, o.latched_model_twin, o.cert_state).unwrap();
         if let Some(q) = o.covered_proper_factor {
             write!(&mut out, "{}", q).unwrap();
         } else {
@@ -214,4 +221,23 @@ fn strict_square_edge_and_stale_watermark() {
     let stale = inspect(CASES[10]);
     assert_eq!((stale.watermark, stale.largest_folded_rank), (5, 10));
     assert!(stale.raw_periodic_open && !stale.in_range && !stale.latched_model_twin);
+}
+
+#[test]
+fn arrival_order_does_not_block_first_certificate_or_drain_future_ranks() {
+    // All-seen raw already has the self-hit when rank 5 commits in the reordered case.
+    let later_hit = inspect(CASES[9]);
+    let earlier_hit = inspect(CASES[12]);
+    assert_eq!(earlier_hit, later_hit);
+    assert!(!earlier_hit.raw_periodic_open && earlier_hit.committed_periodic_open);
+    assert!(earlier_hit.in_range && earlier_hit.latched_model_twin);
+    assert_eq!(earlier_hit.dipole_code, 2);
+
+    let parked = inspect(CASES[13]);
+    let presented_again = inspect(CASES[14]);
+    assert_eq!((parked.watermark, parked.largest_folded_rank), (5, 6));
+    assert!(parked.raw_periodic_open && parked.committed_periodic_open);
+    assert!(!parked.in_range && !parked.latched_model_twin);
+    assert_eq!(presented_again.watermark, 6);
+    assert!(presented_again.in_range && presented_again.latched_model_twin);
 }
