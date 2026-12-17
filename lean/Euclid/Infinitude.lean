@@ -4,33 +4,40 @@ import Mathlib.Tactic.Positivity
 import Core.Beat
 
 /-!
+🔐
 # Euclid: Minimum Markov-Chain Transpilation of the Infinitude Proof
 
-Models Euclid's proof of infinite primes from Elements 9.20 as a Markov Chain
-(`MarkovState`, `begin`, `observe`, `advance`):
-`supply : ℚ` tracks surviving prime signal on the dual `period : ℕ` from the unit with
-period 1.
-
-Each prime `p` scales `supply` by a ratio of `(p-1)/p`.
-Each nonprime `p` leaves `supply` unchanged.
-
-Non-exhaustion (`0 < supply`) and `supply * period = φ(period)` force an
-unhit witness `> N`.
+Euclid's proof of infinitely many primes in Elements 9.20 as a Markov Chain.
+- `supply : ℚ` tracks surviving prime signal on the dual `period : ℕ` from the
+  unit generator with period 1.
+- Each prime `p` scales `supply` by a ratio of `(p-1)/p`.
+- Each nonprime `p` leaves `supply` unchanged.
+- Non-exhaustion (`0 < supply`) and `supply * period = φ(period)` force an
+  unhit witness `> N`.
+🔐
 -/
 
 namespace Euclid
 
-/-- Markov state accumulated from `2 .. t`.
-Result described in the Dialytika from folding ostinatos 2 through t, inclusive. -/
+/--
+🔐
+Markov state accumulated from `2 .. t`.
+Result described in the Dialytika from folding ostinatos 2 through t, inclusive.
+🔐
+-/
 structure MarkovState where
-  /-- The distance of the observation head from the origin at the instant step -/
+  /-- Distance of the observation head from the origin at the instant step -/
   t : ℕ
   /-- The prime signal remaining -/
   supply : ℚ
   /-- The length of the accumulated cycle -/
   period : ℕ
 
-/-- Initial unit wheel at `t = 1`, the "signal generator". -/
+/--
+🔐
+Initial state on dual at `t = 1`, the "signal generator".
+🔐
+-/
 def begin : MarkovState :=
   {
     t := 1,      -- begin at unity
@@ -39,9 +46,9 @@ def begin : MarkovState :=
   }
 
 /--
-Observe the primality state of the next position.
-  - primes emit `(primeNode, 1 / n)` (`0b10`: observed prime)
-  - composites emit `(composite, 0)` (`0b00`: observed non-prime)
+🔐
+Observe the primality (`Beat`) state of the next position.
+🔐
 -/
 def observe (state : MarkovState) : Core.Beat × ℚ :=
   let next_position := state.t + 1
@@ -51,17 +58,20 @@ def observe (state : MarkovState) : Core.Beat × ℚ :=
     (Core.Beat.composite, 0)
 
 /--
+🔐
 Advance one Markov transition from the state observed at `t`.
 
-              ┌───────────── reduce signal by spectral ─────────────┐
-              ↓              shadow of harmonic factor              ↑
-              │                     `n` at `t`                    prime
-              ↓                                                     ↑
-  Begin ──→ State ──────────────────→ Advance ─────────────────→ Observe
-              ↑                                                     ↓
-              │                                                 Not prime
-              ↑                                                     ↓
-              └──────────←────────── No change ──────────←──────────┘
+                         scale signal by twin
+               ┌────←──── shadow of harmonic  ←───☀️────┐
+               |           factor  `n` at `t`         prime
+               ↓                                        ↑
+            /‾‾‾‾‾\                                      ?
+Begin ────→  State  ─────────→  ↪️ Advance ──────────→  🔍 Observe
+            \_____/                                     ?
+               ↑                                        ↓
+               |                                     Not prime
+               └────←─────────── No change ←──────🌘────┘
+🔐
 -/
 def advance
   (state : MarkovState)
@@ -82,7 +92,9 @@ def advance
     }
 
 /--
+🔐
 Set the Markov chain into action without end.
+🔐
 -/
 def actuate : ℕ → MarkovState
   | 0 => begin
@@ -98,7 +110,7 @@ Markov non-exhaustion (`0 < supply`),
 wheel conservation (`supply * period = φ(period)`),
 and exact prime coverage of `2 .. iteration + 1`.
 -/
-theorem actuate_invariants (iteration : ℕ) :
+theorem prepare_invariants (iteration : ℕ) :
     let step := actuate iteration
     step.t = iteration + 1
       ∧ 0 < step.supply
@@ -141,9 +153,18 @@ theorem actuate_invariants (iteration : ℕ) :
         (div_lt_one (by positivity)).mpr
           (by exact_mod_cast prime_next.one_lt)
 
-      have not_dvd_period : ¬ (prev + 2) ∣ (actuate prev).period := fun hdvd =>
-        absurd (converse_bound (prev + 2) prime_next hdvd) (by omega)
-      have coprime_period : Nat.Coprime (prev + 2) (actuate prev).period :=
+      have not_dvd_period :
+        ¬ (prev + 2)
+        ∣ (actuate prev).period
+        := fun hdvd =>
+        absurd (
+          converse_bound (prev + 2) prime_next hdvd
+        ) (by omega)
+      have coprime_period :
+        Nat.Coprime
+        (prev + 2)
+        (actuate prev).period
+        :=
         prime_next.coprime_iff_not_dvd.mpr not_dvd_period
       refine ⟨
         trivial,                                           -- step count
@@ -153,7 +174,12 @@ theorem actuate_invariants (iteration : ℕ) :
         ?_,                                                -- primes divide period
         ?_                                                 -- converse bound
       ⟩
-      · rw [Nat.totient_mul coprime_period, Nat.totient_prime prime_next]
+      · rw [
+          Nat.totient_mul
+          coprime_period,
+          Nat.totient_prime
+          prime_next
+        ]
         push_cast [Nat.Prime.one_le prime_next]
         rw [← totient_conservation]
         have hm0 : ((prev : ℚ) + 2) ≠ 0 := by positivity
@@ -167,7 +193,12 @@ theorem actuate_invariants (iteration : ℕ) :
         rcases hpp.dvd_mul.mp hdvd with h1 | h2
         · exact Nat.le_of_dvd prime_next.pos h1
         · exact le_trans (converse_bound p hpp h2) (by omega)
-    · simp only [prime_next, ↓reduceIte, advance, iteration]
+    · simp only [
+        prime_next,
+        ↓reduceIte,
+        advance,
+        iteration
+      ]
       refine ⟨
         trivial,              -- step count
         supply,               -- positive supply
@@ -190,7 +221,7 @@ Positive surviving Markov supply (`0 < supply`) forces a non-empty set of
 coprime residues in `Finset.range period`, yielding a prime `> N`.
 -/
 theorem euclid_infinitude (N : ℕ) : ∃ p, Nat.Prime p ∧ N < p := by
-  rcases actuate_invariants N with ⟨
+  rcases prepare_invariants N with ⟨
     iteration_eq,         -- step count
     supply_positive,      -- positive supply
     period_positive,      -- positive period
@@ -217,15 +248,24 @@ theorem euclid_infinitude (N : ℕ) : ∃ p, Nat.Prime p ∧ N < p := by
   ⟩
 
   -- Rewrite `in_coprimes` in place using only `filter` and `range` lemmas.
-  simp only [Finset.mem_filter, Finset.mem_range] at in_coprimes
+  simp only [
+    Finset.mem_filter,
+    Finset.mem_range
+  ] at in_coprimes
 
   -- `: T := proof` proves `hcop`; `.mpr` is `←` of `iff`, `.2` is right `∧`.
   have hcop : (actuate N).period.Coprime (residue + 2 * (actuate N).period) :=
     (
-      Nat.coprime_add_mul_right_right (actuate N).period residue 2
+      Nat.coprime_add_mul_right_right
+      (actuate N).period
+      residue
+      2
     ).mpr in_coprimes.2
 
-  -- Define `factor` as the least prime factor of `residue + 2 * (actuate N).period`.
+  /-
+  Define `factor` as the least prime factor of
+  `residue + 2 * (actuate N).period`.
+  -/
   set factor := (residue + 2 * (actuate N).period).minFac
   have factor_prime : Nat.Prime factor := Nat.minFac_prime (by omega)
   have factor_gt : N < factor := by
