@@ -46,7 +46,7 @@ structure MarkovState where
   /-- Stagger-zipped `Beat` at `t + 1` (destination) -/
   beatAtTPlus1 : Core.Beat := .primeNode
   /-- The beat of the most recently observed center -/
-  beat : Core.BeatDialytika := Core.BeatDialytika.fold .composite .composite
+  beat : Core.BeatDialytika := Core.BeatDialytika.new .composite .composite
 
 /--
 🔐
@@ -60,7 +60,7 @@ def begin : MarkovState :=
     period := 1,                          -- and a base frequency of one
     beatAtT := Core.Beat.composite,       -- position 1 is not prime
     beatAtTPlus1 := Core.Beat.primeNode,  -- position 2 is prime
-    beat := Core.BeatDialytika.fold Core.Beat.composite Core.Beat.composite
+    beat := Core.BeatDialytika.new Core.Beat.composite Core.Beat.composite
   }
 
 private def primeThroughSqrt (position : ℕ) : Bool :=
@@ -77,15 +77,15 @@ private theorem primeThroughSqrt_iff (position : ℕ) :
 🔐
 Observe the stagger-zipped `(beat, rightBeat, shadow)` at `destination = state.t + 1`:
 couples the carried left-flank `state.beatAtT` with the right-flank observation at
-`destination + 1` via `BeatDialytika.fold` (recording both flanks, with `.state`
-computed on query), while casting the `±1` shadow from `state.beatAtTPlus1` (`destination`).
+`destination + 1` via `BeatDialytika.new`. The right-flank test uses the exclusive
+bound `sqrt(destination + 1) + 1`. The `±1` shadow comes from `state.beatAtTPlus1`.
 🔐
 -/
 def observe (state : MarkovState) : Core.BeatDialytika × Core.Beat × ℚ :=
   let destination := state.t + 1
   let rightBeat :=
     if primeThroughSqrt (destination + 1) then Core.Beat.primeNode else Core.Beat.composite
-  let beat := Core.BeatDialytika.fold state.beatAtT rightBeat
+  let beat := Core.BeatDialytika.new state.beatAtT rightBeat
   match state.beatAtTPlus1 with
   | .primeNode =>
     (beat, rightBeat, if destination == 2 then (1 : ℚ) / 2 else (2 : ℚ) / (destination : ℚ))

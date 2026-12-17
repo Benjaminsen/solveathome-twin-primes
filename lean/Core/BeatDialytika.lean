@@ -4,8 +4,7 @@ import Core.Beat
 🔐
 # BeatDialytika
 
-Core four-state, two-dimensional dipole computed from left and right `Beat`s
-with static `fold` operator.
+Core four-state, two-dimensional dipole computed from left and right `Beat`s.
 
 Substate              | `0` twin?           | `1` certain twin
 ----------------------|---------------------|--------------------
@@ -43,6 +42,15 @@ structure BeatDialytika where
   deriving DecidableEq, Repr
 
 namespace BeatDialytika
+
+/--
+🔐
+Build a dialytika dipole from its left and right ordinary `Beat`s.
+🔐
+-/
+@[simp]
+def new (left right : Beat) : BeatDialytika :=
+  { left := left, right := right }
 
 /--
 🔐
@@ -86,7 +94,7 @@ flanks, whose `state` is queried as a computed property.
 -/
 @[simp]
 def fold (left right : Beat) : BeatDialytika :=
-  { left := left, right := right }
+  new left right
 
 end BeatDialytika
 
